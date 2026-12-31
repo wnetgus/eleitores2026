@@ -29,7 +29,7 @@ export interface Missao {
 }
 export type TipoDocumento = "titulo" | "cpf" | "rg";
 export type NivelPolitico = "municipal" | "estadual" | "federal";
-export type CicloEleitoral = "municipal_2028" | "estadual_federal_2026";
+export type CicloEleitoral = "municipal_2028" | "estadual_federal_2026" | "estadual_federal_2030";
 
 export type ColaboradorStatus = "ativo" | "pendente" | "aprovado" | "recusado";
 
@@ -41,6 +41,14 @@ export interface AppUser {
   gabineteId?: string;
   campanhaId?: string;
   gabineteNome?: string;
+  /** Cargo do dono da campanha (vereador, prefeito, deputado_federal...) */
+  cargoCampanha?: string;
+  nivelCampanha?: NivelPolitico;
+  politicoNome?: string;
+  metaEleitoral?: number;
+  /** Cidade e estado da campanha, para já virem preenchidos no cadastro */
+  campanhaCidade?: string;
+  campanhaEstado?: string;
   equipe?: string;
   coordenadorId?: string;
   assessorId?: string;
@@ -124,6 +132,12 @@ export interface Eleitor {
   editadoPor?: string;
   editadoPorNome?: string;
   consentimentoLGPD?: boolean;
+  assessorId?: string;
+  /** Pesquisa: cargo → id do candidato, ou "indeciso" | "branco" | "nao_disse" */
+  votos?: Record<string, string>;
+  pesquisas?: { em: any; votos: Record<string, string>; grauApoio: string; porNome?: string }[];
+  telefoneDigitos?: string;
+  consentimentoRegistradoEm?: Date;
   grauApoioHistorico?: { grau: string; registradoEm: Date }[];
 }
 
@@ -147,6 +161,8 @@ export interface Candidato {
   partido: string;
   numero: string;
   cargo: string;
+  /** O candidato desta campanha */
+  nosso?: boolean;
   ativo: boolean;
   criadoEm: Date;
 }
@@ -264,7 +280,7 @@ export const ROLE_CONFIG: Record<string, { label: string; color: string; border:
     menuTitle: "Gabinete Executivo",
   },
   assessor: {
-    label: "Assessor Regional",
+    label: "Assessor",
     color: "from-purple-600 to-purple-800",
     border: "border-purple-500/30",
     bg: "bg-purple-500/10",
@@ -286,7 +302,7 @@ export const ROLE_CONFIG: Record<string, { label: string; color: string; border:
     menuTitle: "Coordenador",
   },
   colaborador: {
-    label: "Colaborador",
+    label: "Militante",
     color: "from-emerald-600 to-emerald-800",
     border: "border-emerald-500/30",
     bg: "bg-emerald-500/10",
@@ -294,6 +310,6 @@ export const ROLE_CONFIG: Record<string, { label: string; color: string; border:
     badge: "bg-emerald-500/20 text-emerald-400",
     icon: "⚡",
     gradient: "from-emerald-500 to-emerald-700",
-    menuTitle: "Colaborador",
+    menuTitle: "Militante",
   },
 };

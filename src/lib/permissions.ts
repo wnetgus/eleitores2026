@@ -78,7 +78,7 @@ export function canViewAllRecords(user: AppUser | null): boolean {
 }
 
 export function canViewLogs(user: AppUser | null): boolean {
-  return isSuperOrMaster(user) || isAssessorExecutivo(user) || isAssessor(user);
+  return isSuperOrMaster(user) || isAssessorExecutivo(user);
 }
 
 export function canViewAssessores(user: AppUser | null): boolean {

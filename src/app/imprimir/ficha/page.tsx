@@ -91,7 +91,7 @@ function FichaContent() {
 
   const cargoLabel =
     cargo === "coordenador" ? "Coordenador(a)" :
-    cargo === "colaborador" ? "Mobilizador(a)" :
+    cargo === "colaborador" ? "Militante" :
     cargo === "assessor"    ? "Assessor(a)"    : cargo;
 
   const hoje = new Date().toLocaleDateString("pt-BR");

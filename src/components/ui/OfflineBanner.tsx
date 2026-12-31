@@ -4,12 +4,11 @@ import { WifiOff } from "lucide-react";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 
 export function OfflineBanner() {
-  const isOnline = useNetworkStatus();
-  if (isOnline) return null;
+  if (useNetworkStatus()) return null;
   return (
-    <div className="fixed top-0 inset-x-0 z-[200] bg-amber-500/95 backdrop-blur-sm px-4 py-2 flex items-center justify-center gap-2 text-black text-sm font-semibold">
-      <WifiOff size={15} />
-      Sem conexão — cadastros salvos localmente e sincronizados ao reconectar
+    <div role="status" className="sticky top-0 z-20 bg-amber-400 px-4 py-2 flex items-center justify-center gap-2 text-black text-sm font-semibold">
+      <WifiOff size={16} className="shrink-0" />
+      Sem internet. Pode continuar: tudo fica salvo e é enviado depois.
     </div>
   );
 }

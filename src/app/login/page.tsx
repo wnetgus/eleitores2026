@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { Shield, Eye, EyeOff } from "lucide-react";
+import { completarAcesso, DOMINIO_ACESSO } from "@/lib/utils";
 import toast from "react-hot-toast";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -24,13 +25,13 @@ export default function LoginPage() {
     if (!email || !password) { toast.error("Preencha todos os campos"); return; }
     setLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
+      await signInWithEmailAndPassword(auth, completarAcesso(email), password);
       toast.success("Login realizado com sucesso!");
     } catch (error: any) {
       const messages: Record<string, string> = {
         "auth/user-not-found": "Usuário não encontrado",
         "auth/wrong-password": "Senha incorreta",
-        "auth/invalid-credential": "Credenciais inválidas",
+        "auth/invalid-credential": "Usuário ou senha incorretos",
         "auth/invalid-email": "Email inválido",
         "auth/too-many-requests": "Muitas tentativas. Tente novamente mais tarde",
       };
@@ -40,12 +41,9 @@ export default function LoginPage() {
     }
   };
 
-  const onEnterKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") doLogin();
-  };
-
   const doResetSenha = async () => {
-    if (!email) { toast.error("Digite seu email para receber o link de redefinição"); return; }
+    if (!email) { toast.error("Digite seu e-mail para receber o link"); return; }
+    if (completarAcesso(email).endsWith(DOMINIO_ACESSO)) { toast("Peça uma senha nova a quem te cadastrou na equipe.", { duration: 6000 }); return; }
     try {
       await sendPasswordResetEmail(auth, email);
       toast.success("Link de redefinição enviado! Verifique sua caixa de entrada.");
@@ -74,15 +72,14 @@ export default function LoginPage() {
             <p className="text-white/50 text-sm mt-1">Plataforma de Gestão Política</p>
           </div>
 
-          <form onSubmit={(e) => { e.preventDefault(); doLogin(); }} className="space-y-4">
+          <form noValidate onSubmit={(e) => { e.preventDefault(); doLogin(); }} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-white/70 mb-1.5">Email</label>
+              <label className="block text-sm font-medium text-white/70 mb-1.5">Usuário ou e-mail</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                onKeyDown={onEnterKey}
-                placeholder="seu@email.com"
+                placeholder="maria.silva"
                 autoComplete="email"
                 className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/30
                   focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all"
@@ -94,7 +91,6 @@ export default function LoginPage() {
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={onEnterKey}
                 placeholder="••••••••"
                 autoComplete="current-password"
                 className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/30

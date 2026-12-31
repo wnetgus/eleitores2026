@@ -4,7 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { buscarCandidatos, cadastrarCandidato, importarCandidatos, registrarAtividade } from "@/lib/firestore";
 import { Candidato } from "@/types";
-import { isSuperOrMaster, isAssessor } from "@/lib/permissions";
+import { isSuperOrMaster, isAssessorOuExecutivo } from "@/lib/permissions";
 import { useRouter } from "next/navigation";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Input } from "@/components/ui/Input";
@@ -13,6 +13,9 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { UserPlus, Upload, FileSpreadsheet, Loader2, Plus, Trash2, HelpCircle } from "lucide-react";
+import { doc, updateDoc, writeBatch } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { normalizarCargo } from "@/lib/pesquisa";
 import toast from "react-hot-toast";
 import * as XLSX from "xlsx";
 
@@ -35,7 +38,7 @@ export default function CandidatosPage() {
   const [cargoCustom, setCargoCustom] = useState(false);
 
   useEffect(() => {
-    if (userData && !isSuperOrMaster(userData) && !isAssessor(userData)) {
+    if (userData && !isSuperOrMaster(userData) && !isAssessorOuExecutivo(userData)) {
       router.push("/dashboard");
       return;
     }
@@ -115,17 +118,38 @@ export default function CandidatosPage() {
     } catch (e) { toast.error("Erro ao importar candidatos", { duration: 4000 }); } finally { setImporting(false); }
   }
 
-  const podeGerenciar = isSuperOrMaster(userData) || isAssessor(userData);
+  async function marcarNosso(c: Candidato) {
+    try {
+      const mesmoCargo = candidatos.filter((x) => normalizarCargo(x.cargo) === normalizarCargo(c.cargo));
+      const lote = writeBatch(db);
+      mesmoCargo.forEach((x) => lote.update(doc(db, "candidatos", x.id!), { nosso: x.id === c.id }));
+      await lote.commit();
+      toast.success(`${c.nome} é o candidato da campanha`);
+      load();
+    } catch { toast.error("Não foi possível salvar"); }
+  }
+
+  // Sai das opções da pesquisa; os votos já registrados continuam no banco
+  async function retirar(c: Candidato) {
+    if (!window.confirm(`Retirar ${c.nome} da pesquisa?`)) return;
+    try {
+      await updateDoc(doc(db, "candidatos", c.id!), { ativo: false });
+      toast.success("Candidato retirado");
+      load();
+    } catch { toast.error("Não foi possível retirar"); }
+  }
+
+  const podeGerenciar = isSuperOrMaster(userData) || isAssessorOuExecutivo(userData);
 
   return (
     <div className="space-y-6 animate-in">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-white">Candidatos</h1>
-          <p className="text-white/50 text-sm mt-1">Gerencie os candidatos do gabinete</p>
+          <p className="text-white/50 text-sm mt-1">Aparecem na pesquisa quando o militante cadastra um eleitor</p>
         </div>
         {podeGerenciar && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" onClick={() => setShowAjuda(true)} title="Ver formato da planilha">
               <HelpCircle size={16} /> Modelo
             </Button>
@@ -250,6 +274,15 @@ export default function CandidatosPage() {
                 <p>Nº <span className="text-white/80 font-mono">{c.numero}</span></p>
                 <p>Cargo: {c.cargo}</p>
               </div>
+              {podeGerenciar && (
+                <div className="flex gap-4 mt-2 text-sm">
+                  {normalizarCargo(c.cargo) === normalizarCargo(userData?.cargoCampanha) && (
+                    c.nosso ? <span className="py-2.5 font-medium text-emerald-300">Nosso candidato</span>
+                      : <button onClick={() => marcarNosso(c)} className="text-white/65 hover:text-white">Marcar como nosso</button>
+                  )}
+                  <button onClick={() => retirar(c)} className="text-white/45 hover:text-red-300 ml-auto">Retirar</button>
+                </div>
+              )}
             </GlassCard>
           ))}
           {candidatos.length === 0 && !loading && (

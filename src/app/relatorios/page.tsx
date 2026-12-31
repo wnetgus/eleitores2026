@@ -1,5 +1,6 @@
 "use client";
 
+import { carregarEleitores, carregarEquipe } from "@/lib/escopo";
 import { useEffect, useState, useMemo } from "react";
 import { collection, getDocs, query, orderBy, where, limit } from "firebase/firestore";
 import { useAuth } from "@/contexts/AuthContext";
@@ -49,25 +50,11 @@ export default function RelatoriosPage() {
     async function load() {
       try {
         const gabId = userData?.campanhaId || userData?.gabineteId;
-        const constraints: any[] = [orderBy("criadoEm", "desc"), limit(500)];
-        if (isCoordenador(userData)) {
-          constraints.unshift(where("coordenadorId", "==", userData!.uid));
-        } else {
-          if (gabId) constraints.unshift(where("campanhaId", "==", gabId));
-        }
-        const q = query(collection(db, "eleitores"), ...constraints);
-        const snap = await getDocs(q);
-        const data = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Eleitor));
+        const data = await carregarEleitores(userData!);
         setEleitores(data);
         setFiltered(data);
         if ((isPolitico(userData) || isAssessorOuExecutivo(userData)) && gabId) {
-          const [uSnap1, uSnap2] = await Promise.all([
-            getDocs(query(collection(db, "usuarios"), where("campanhaId", "==", gabId))),
-            getDocs(query(collection(db, "usuarios"), where("gabineteId", "==", gabId))),
-          ]);
-          const uMap = new Map<string, AppUser>();
-          [...uSnap1.docs, ...uSnap2.docs].forEach(d => uMap.set(d.id, { uid: d.id, ...d.data() } as AppUser));
-          setUsuarios([...uMap.values()]);
+          setUsuarios(await carregarEquipe(userData!));
         }
       } catch (e) { console.error(e); } finally { setLoading(false); }
     }
@@ -90,7 +77,7 @@ export default function RelatoriosPage() {
     if (!userData || !isCoordenador(userData)) return [];
     const seen = new Map<string, string>();
     for (const e of eleitores) {
-      if (e.colaboradorId && !seen.has(e.colaboradorId)) seen.set(e.colaboradorId, e.colaboradorNome);
+      if (e.colaboradorId && !seen.has(e.colaboradorId)) seen.set(e.colaboradorId, e.colaboradorNome || "Sem nome");
     }
     return [...seen.entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
   }, [eleitores, userData]);
@@ -657,12 +644,12 @@ export default function RelatoriosPage() {
 
   return (
     <div className="space-y-6 animate-in">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-white">{isAssessorOuExecutivo(userData) ? "Radar Territorial" : "Relatórios"}</h1>
+          <h1 className="text-2xl font-bold text-white">{isAssessorOuExecutivo(userData) ? "Relatórios" : "Relatórios"}</h1>
           <p className="text-white/50 text-sm mt-1">{isAssessorOuExecutivo(userData) ? `Inteligência regional · ${filtered.length} apoiadores na base` : "Filtre e exporte seus dados"}</p>
         </div>
-        <div className="flex items-center gap-2"><Button variant="secondary" onClick={exportExcelPremiumAction}><FileSpreadsheet size={16} /> Excel Premium</Button><Button variant="secondary" onClick={exportPDFPremiumAction}><FileText size={16} /> PDF Premium</Button></div>
+        <div className="flex items-center gap-2"><Button variant="secondary" onClick={exportExcelPremiumAction}><FileSpreadsheet size={16} /> Excel</Button><Button variant="secondary" onClick={exportPDFPremiumAction}><FileText size={16} /> PDF</Button></div>
       </div>
       <GlassCard className="p-5">
         <div className="flex items-center gap-2 mb-4">
@@ -702,7 +689,7 @@ export default function RelatoriosPage() {
           )}
           {isCoordenador(userData) && (
             <Select
-              label="Colaborador"
+              label="Militante"
               value={filtros.colaboradorId}
               onChange={(e) => setFiltros({ ...filtros, colaboradorId: e.target.value })}
               options={[{ value: "", label: "Todos" }, ...colaboradoresOpcoes]}
@@ -973,7 +960,7 @@ export default function RelatoriosPage() {
               </div>
               <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
                 <table className="w-full text-xs">
-                  <thead><tr className="text-white/40 border-b border-white/[0.06]"><th className="text-left py-3 px-2 font-medium">Nome</th><th className="text-left py-3 px-2 font-medium">Telefone</th><th className="text-left py-3 px-2 font-medium">Documento</th><th className="text-left py-3 px-2 font-medium">Estado</th><th className="text-left py-3 px-2 font-medium">Cidade</th><th className="text-left py-3 px-2 font-medium">Bairro</th><th className="text-left py-3 px-2 font-medium">Grau</th><th className="text-left py-3 px-2 font-medium">Colaborador</th><th className="text-left py-3 px-2 font-medium">Data</th></tr></thead>
+                  <thead><tr className="text-white/40 border-b border-white/[0.06]"><th className="text-left py-3 px-2 font-medium">Nome</th><th className="text-left py-3 px-2 font-medium">Telefone</th><th className="text-left py-3 px-2 font-medium">Documento</th><th className="text-left py-3 px-2 font-medium">Estado</th><th className="text-left py-3 px-2 font-medium">Cidade</th><th className="text-left py-3 px-2 font-medium">Bairro</th><th className="text-left py-3 px-2 font-medium">Grau</th><th className="text-left py-3 px-2 font-medium">Militante</th><th className="text-left py-3 px-2 font-medium">Data</th></tr></thead>
                   <tbody>
                     {listaExibicao.map((e) => (
                       <tr key={e.id} className="border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors">

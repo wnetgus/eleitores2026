@@ -1,6 +1,6 @@
 "use client";
 
-import { SelectHTMLAttributes, forwardRef } from "react";
+import { SelectHTMLAttributes, forwardRef, useId } from "react";
 
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
@@ -11,11 +11,13 @@ interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ label, error, options, className = "", emptyMessage, loading = false, disabled, ...props }, ref) => {
+  ({ label, error, options, className = "", emptyMessage, loading = false, disabled, id, ...props }, ref) => {
+    const proprio = useId();
+    const campoId = id || proprio;
     return (
       <div className="w-full">
         {label && (
-          <label className="block text-sm font-medium text-white/70 mb-1.5">
+          <label htmlFor={campoId} className="block text-sm font-medium text-white/70 mb-1.5">
             {label}
           </label>
         )}
@@ -27,6 +29,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           <div className="relative">
             <select
               ref={ref}
+              id={campoId}
               className={`w-full px-4 py-2.5 bg-zinc-900 border border-zinc-800 rounded-xl text-white
                 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all appearance-none
                 ${loading ? "opacity-60 cursor-wait" : ""}

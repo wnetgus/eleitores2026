@@ -40,15 +40,10 @@
   }
 }
 
+/* Só opacidade: um transform aqui prenderia as janelas dentro da página enquanto anima */
 @keyframes animate-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes zoom-in-95 {

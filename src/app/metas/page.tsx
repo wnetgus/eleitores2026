@@ -1,5 +1,6 @@
 "use client";
 
+import { carregarEleitores, carregarEquipe } from "@/lib/escopo";
 import { useEffect, useState } from "react";
 import { collection, getDocs, getDoc, query, orderBy, where, addDoc, serverTimestamp, doc, updateDoc, getDocs as getDocs2 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -90,18 +91,9 @@ export default function MetasPage() {
         });
         setCoordInfoMap(infoMap);
         if (coordIds.length > 0) {
-          const gabIdMetas = userData!.gabineteId || userData!.campanhaId;
-          if (!gabIdMetas) {
-            // Race condition: campanhaId ainda não resolveu — aguarda próxima resolução do userData
-            setEleitores([]); setColaboradores([]);
-          } else {
-            const [eDocs, uDocs] = await Promise.all([
-              queryInChunks(collection(db, "eleitores"), "coordenadorId", coordIds, [where("campanhaId", "==", gabIdMetas)]),
-              queryInChunks(collection(db, "usuarios"), "coordenadorId", coordIds, [where("role", "==", "colaborador"), where("campanhaId", "==", gabIdMetas)]),
-            ]);
-            setEleitores(eDocs.map((d) => ({ id: d.id, ...d.data() } as Eleitor)));
-            setColaboradores(uDocs.map((d) => ({ uid: d.id, ...d.data() } as AppUser)));
-          }
+          const [eleit, equipe] = await Promise.all([carregarEleitores(userData!), carregarEquipe(userData!)]);
+          setEleitores(eleit);
+          setColaboradores(equipe.filter((u) => u.role === "colaborador"));
         } else {
           setEleitores([]); setColaboradores([]);
         }
@@ -130,8 +122,10 @@ export default function MetasPage() {
           } else if (!isSuperOrMaster(userData) && userData?.campanhaId) {
             uConstraints.push(where("campanhaId", "==", userData.campanhaId));
           }
-          const uSnap = await getDocs(query(collection(db, "usuarios"), ...uConstraints));
-          setColaboradores(uSnap.docs.map((d) => ({ uid: d.id, ...d.data() } as AppUser)));
+          if (!isColaborador(userData)) {
+            const uSnap = await getDocs(query(collection(db, "usuarios"), ...uConstraints));
+            setColaboradores(uSnap.docs.map((d) => ({ uid: d.id, ...d.data() } as AppUser)));
+          }
         }
 
         if (isPolitico(userData!)) {
@@ -190,7 +184,7 @@ export default function MetasPage() {
         const data = d.data();
         if (data.colaboradorId) {
           metasMap[data.colaboradorId] = data.meta;
-          metasInfo[data.colaboradorId] = { nome: data.colaboradorNome || "Colaborador", meta: data.meta, gabineteId: data.gabineteId };
+          metasInfo[data.colaboradorId] = { nome: data.colaboradorNome || "Militante", meta: data.meta, gabineteId: data.gabineteId };
         }
         if (data.gabineteId) {
           metasGabMap[data.gabineteId] = data.meta;
@@ -230,7 +224,7 @@ export default function MetasPage() {
   }
 
   async function definirMeta() {
-    if (!formMeta.colaboradorId || !formMeta.valor) { toast.error("Selecione colaborador e valor", { duration: 4000 }); return; }
+    if (!formMeta.colaboradorId || !formMeta.valor) { toast.error("Selecione militante e valor", { duration: 4000 }); return; }
     const gabIdMeta = userData?.gabineteId || userData?.campanhaId;
     if (!gabIdMeta && !isSuperOrMaster(userData)) {
       toast.error("Gabinete não identificado. Não é possível definir meta", { duration: 4000 });
@@ -266,8 +260,8 @@ export default function MetasPage() {
         await registrarMemoriaAutomatica({
           campanhaId: userData?.gabineteId || userData?.campanhaId || "",
           tipo: "conquista",
-          titulo: `Meta atingida: ${colabInfo?.nome || "Colaborador"}`,
-          descricao: `${colabInfo?.nome || "Colaborador"} atingiu a meta de ${newMeta} eleitores com ${colabTotal} cadastros registrados.`,
+          titulo: `Meta atingida: ${colabInfo?.nome || "Militante"}`,
+          descricao: `${colabInfo?.nome || "Militante"} atingiu a meta de ${newMeta} eleitores com ${colabTotal} cadastros registrados.`,
           prioridade: "alta",
           status: "concluido",
           ...(colabInfo?.cidadePrincipal && { cidade: colabInfo.cidadePrincipal }),
@@ -415,7 +409,7 @@ export default function MetasPage() {
     if (lider.metaVal > 0) frases.push(`🥇 ${lider.nome.split(" ")[0]} lidera com ${lider.prog}% da meta.`);
     const abaixo50 = colabStats.filter((c) => c.metaVal > 0 && c.prog < 50);
     if (abaixo50.length === 1) frases.push(`⚠ ${abaixo50[0].nome.split(" ")[0]} está abaixo de 50%.`);
-    else if (abaixo50.length > 1) frases.push(`⚠ ${abaixo50.length} colaboradores estão abaixo de 50%.`);
+    else if (abaixo50.length > 1) frases.push(`⚠ ${abaixo50.length} militantes estão abaixo de 50%.`);
     const topTerr = userData.bairro && userData.cidade ? `${userData.bairro} · ${userData.cidade}` : userData.cidade || "";
     if (topTerr) frases.push(`📍 ${topTerr} acumula ${eleitores.length} cadastros.`);
     if (cadastrosHoje === 0) frases.push(`⚠ Nenhum cadastro realizado hoje.`);
@@ -721,7 +715,7 @@ export default function MetasPage() {
               <Target size={16} className="text-white/30" />
               Meta × Realizado
             </h3>
-            <p className="text-sm text-white/30">Defina metas para os colaboradores para ativar o acompanhamento global.</p>
+            <p className="text-sm text-white/30">Defina metas para os militantes para ativar o acompanhamento global.</p>
             <p className="text-xl font-bold text-white/20 mt-3">{realizado} <span className="text-sm font-normal">apoiadores cadastrados · sem meta definida</span></p>
           </GlassCard>
         )}
@@ -812,7 +806,7 @@ export default function MetasPage() {
                         </div>
                         <div className="flex justify-between text-[10px] text-white/20 mt-1">
                           <span>{a.total}/{a.metaTotal}</span>
-                          <span>Prazo: 31/12/2026</span>
+                          <span>Meta geral</span>
                         </div>
                       </div>
                     )}
@@ -1246,7 +1240,7 @@ export default function MetasPage() {
           <div className="flex items-center gap-2 mb-4">
             <Target size={18} className="text-blue-400" />
             <h3 className="text-white font-semibold">Ranking de Performance</h3>
-            <span className="text-xs text-white/30 ml-1">{colabStats.length} colaboradores</span>
+            <span className="text-xs text-white/30 ml-1">{colabStats.length} militantes</span>
           </div>
           <div className="space-y-2">
             {colabStats.map((c, idx) => {
@@ -1376,7 +1370,7 @@ export default function MetasPage() {
             <h3 className="text-white font-semibold">Meta padrão da assessoria</h3>
           </div>
           <p className="text-xs text-white/30 mb-4">
-            Define o valor base para toda a equipe. Coordenadores podem sobrescrever para suas equipes e colaboradores têm override individual.
+            Define o valor base para toda a equipe. Coordenadores podem sobrescrever para suas equipes e militantes podem ter meta própria.
           </p>
 
           <div className="flex items-end gap-3 mb-4 flex-wrap">
@@ -1520,11 +1514,11 @@ export default function MetasPage() {
         <GlassCard className="p-5">
           <div className="flex items-center gap-2 mb-4">
             <Target size={18} className="text-emerald-400" />
-            <h3 className="text-white font-semibold">{isCoordenador(userData) ? "Override individual" : "Definir Metas"}</h3>
+            <h3 className="text-white font-semibold">{isCoordenador(userData) ? "Meta individual" : "Meta individual"}</h3>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
             <Select
-              label="Colaborador"
+              label="Militante"
               value={formMeta.colaboradorId}
               onChange={(e) => setFormMeta({ ...formMeta, colaboradorId: e.target.value })}
               options={colaboradores.map((c) => ({ value: c.uid, label: c.nome }))}
@@ -1554,177 +1548,6 @@ export default function MetasPage() {
         </GlassCard>
       )}
 
-      {isCoordenador(userData) ? (() => {
-        const colabsComMeta = colabStats.filter((c) => c.metaVal > 0);
-        const metaMedia = colabsComMeta.length > 0
-          ? Math.round(colabsComMeta.reduce((sum, c) => sum + c.prog, 0) / colabsComMeta.length)
-          : 0;
-        const acimaDaMeta = colabsComMeta.filter((c) => c.prog >= 100).length;
-        const criticosCount = colabStats.filter((c) => c.status === "critico").length;
-        return (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <GlassCard className="p-5 text-center">
-              <Users size={24} className="mx-auto mb-2 text-blue-400" />
-              <p className="text-3xl font-bold text-white">{colabStats.length}</p>
-              <p className="text-xs text-white/40">Colaboradores</p>
-            </GlassCard>
-            <GlassCard className="p-5 text-center">
-              <Target size={24} className="mx-auto mb-2 text-emerald-400" />
-              <p className={`text-3xl font-bold ${colabsComMeta.length === 0 ? "text-white/30" : metaMedia >= 80 ? "text-emerald-400" : metaMedia >= 50 ? "text-amber-400" : "text-red-400"}`}>
-                {colabsComMeta.length === 0 ? "—" : `${metaMedia}%`}
-              </p>
-              <p className="text-xs text-white/40">Meta Média</p>
-            </GlassCard>
-            <GlassCard className="p-5 text-center">
-              <TrendingUp size={24} className="mx-auto mb-2 text-emerald-400" />
-              <p className={`text-3xl font-bold ${acimaDaMeta > 0 ? "text-emerald-400" : "text-white/30"}`}>{acimaDaMeta}</p>
-              <p className="text-xs text-white/40">Acima da Meta</p>
-            </GlassCard>
-            <GlassCard className="p-5 text-center">
-              <Zap size={24} className="mx-auto mb-2 text-red-400" />
-              <p className={`text-3xl font-bold ${criticosCount > 0 ? "text-red-400" : "text-white/30"}`}>{criticosCount}</p>
-              <p className="text-xs text-white/40">Críticos</p>
-            </GlassCard>
-          </div>
-        );
-      })() : isColaborador(userData) ? (() => {
-        const fortesKpi = eleitores.filter((e) => e.grauApoio === "forte").length;
-        const fracosKpi = eleitores.filter((e) => e.grauApoio === "fraco").length;
-        const faltamKpi = minhaMeta > 0 ? Math.max(0, minhaMeta - eleitores.length) : 0;
-        const scKpi = STATUS_CONFIG[getCoordStatus(progressoMeta, minhaMeta)];
-        return (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <GlassCard className="p-5 text-center">
-              <Target size={24} className={`mx-auto mb-2 ${minhaMeta > 0 ? scKpi.color : "text-white/30"}`} />
-              <p className={`text-3xl font-bold ${minhaMeta > 0 ? scKpi.color : "text-white/30"}`}>
-                {minhaMeta > 0 ? `${progressoMeta}%` : "—"}
-              </p>
-              <p className="text-xs text-white/40">Meta</p>
-            </GlassCard>
-            <GlassCard className="p-5 text-center">
-              <Flag size={24} className={`mx-auto mb-2 ${minhaMeta > 0 ? (faltamKpi > 0 ? "text-amber-400" : "text-emerald-400") : "text-white/30"}`} />
-              <p className={`text-3xl font-bold ${minhaMeta > 0 ? (faltamKpi > 0 ? "text-amber-400" : "text-emerald-400") : "text-white/30"}`}>
-                {minhaMeta > 0 ? faltamKpi : "—"}
-              </p>
-              <p className="text-xs text-white/40">Faltam</p>
-            </GlassCard>
-            <GlassCard className="p-5 text-center">
-              <TrendingUp size={24} className={`mx-auto mb-2 ${fortesKpi > 0 ? "text-emerald-400" : "text-white/30"}`} />
-              <p className={`text-3xl font-bold ${fortesKpi > 0 ? "text-emerald-400" : "text-white/30"}`}>{fortesKpi}</p>
-              <p className="text-xs text-white/40">Fortes</p>
-            </GlassCard>
-            <GlassCard className="p-5 text-center">
-              <Zap size={24} className={`mx-auto mb-2 ${fracosKpi > 0 ? "text-red-400" : "text-white/30"}`} />
-              <p className={`text-3xl font-bold ${fracosKpi > 0 ? "text-red-400" : "text-white/30"}`}>{fracosKpi}</p>
-              <p className="text-xs text-white/40">Fracos</p>
-            </GlassCard>
-          </div>
-        );
-      })() : (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <GlassCard className="p-5 text-center">
-            <Target size={24} className={`mx-auto mb-2 ${roleInfo.text}`} />
-            <p className="text-3xl font-bold text-white">{eleitores.length}</p>
-            <p className="text-xs text-white/40">Total de Cadastros</p>
-          </GlassCard>
-          <GlassCard className="p-5 text-center">
-            <Zap size={24} className={`mx-auto mb-2 ${roleInfo.text}`} />
-            <p className="text-3xl font-bold text-white">{cadastrosHoje}</p>
-            <p className="text-xs text-white/40">Cadastros Hoje</p>
-          </GlassCard>
-          <GlassCard className="p-5 text-center">
-            <TrendingUp size={24} className={`mx-auto mb-2 ${roleInfo.text}`} />
-            <p className="text-3xl font-bold text-white">{mediaDia}</p>
-            <p className="text-xs text-white/40">Média por Dia</p>
-          </GlassCard>
-        </div>
-      )}
-
-      {crescimentoData.length > 0 && (
-        <GlassCard className="p-5">
-          <h3 className="text-white font-semibold mb-4">Evolução Diária</h3>
-          <div className="h-64">
-            {mounted && <ResponsiveContainer width="100%" height={256}>
-              <AreaChart data={crescimentoData}>
-                <defs>
-                  <linearGradient id="metaGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <XAxis dataKey="dia" stroke="rgba(255,255,255,0.1)" tick={{ fill: "rgba(255,255,255,0.4)", fontSize: 12 }} />
-                <YAxis stroke="rgba(255,255,255,0.1)" tick={{ fill: "rgba(255,255,255,0.4)", fontSize: 12 }} />
-                <Tooltip contentStyle={{ background: "#1a1a2e", border: "1px solid rgba(255,255,255,0.06)", borderRadius: 12, color: "#fff" }} />
-                <Area type="monotone" dataKey="total" stroke="#10b981" fillOpacity={1} fill="url(#metaGrad)" strokeWidth={2} />
-              </AreaChart>
-            </ResponsiveContainer>}
-          </div>
-        </GlassCard>
-      )}
-
-      {(
-        <GlassCard className="p-5">
-          <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-            <h3 className="text-white font-semibold">
-              {isColaborador(userData) ? "Meus Cadastros" : "Cadastros"}
-            </h3>
-            {eleitores.length > 0 && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {([
-                  { key: "",         label: "Todos",     count: eleitores.length },
-                  { key: "forte",    label: "Fortes",    count: eleitores.filter((e) => e.grauApoio === "forte").length },
-                  { key: "medio",    label: "Médios",    count: eleitores.filter((e) => e.grauApoio === "medio").length },
-                  { key: "indeciso", label: "Indecisos", count: eleitores.filter((e) => e.grauApoio === "indeciso").length },
-                  { key: "fraco",    label: "Fracos",    count: eleitores.filter((e) => e.grauApoio === "fraco").length },
-                ] as const).map(({ key, label, count }) => {
-                  const ativoClass =
-                    key === "" ? "bg-white/10 text-white border-white/20" :
-                    key === "forte" ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" :
-                    key === "medio" ? "bg-amber-500/15 text-amber-400 border-amber-500/30" :
-                    key === "indeciso" ? "bg-blue-500/15 text-blue-400 border-blue-500/30" :
-                    "bg-red-500/15 text-red-400 border-red-500/30";
-                  return (
-                    <button
-                      key={key}
-                      onClick={() => setGrauPill(grauPill === key ? "" : key)}
-                      className={`px-2.5 py-0.5 rounded-full text-xs font-medium transition-all border ${
-                        grauPill === key ? ativoClass : "text-white/30 border-white/[0.07] hover:text-white/55 hover:border-white/20"
-                      }`}
-                    >
-                      {label} <span className="opacity-60">·{count}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          <div className="overflow-x-auto max-h-80 overflow-y-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-white/40 border-b border-white/[0.06]">
-                  <th className="text-left py-2 px-2 font-medium">Nome</th>
-                  <th className="text-left py-2 px-2 font-medium">Localidade</th>
-                  <th className="text-left py-2 px-2 font-medium">Grau</th>
-                  <th className="text-left py-2 px-2 font-medium">Data</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(grauPill ? eleitores.filter((e) => e.grauApoio === grauPill) : eleitores).map((e) => (
-                  <tr key={e.id} className="border-b border-white/[0.03]">
-                    <td className="py-2 px-2 text-white/70">{e.nomeCompleto}</td>
-                    <td className="py-2 px-2 text-white/50">{e.bairro ? `${e.bairro} · ${e.cidade}` : e.cidade}</td>
-                    <td className="py-2 px-2">
-                      <Badge variant={e.grauApoio === "forte" ? "success" : e.grauApoio === "medio" ? "warning" : e.grauApoio === "fraco" ? "danger" : "info"}>{e.grauApoio}</Badge>
-                    </td>
-                    <td className="py-2 px-2 text-white/40 text-xs">{formatDate(e.criadoEm)}</td>
-                  </tr>
-                ))}
-                {eleitores.length === 0 && <tr><td colSpan={4} className="py-8 text-center text-white/30">Nenhum cadastro ainda</td></tr>}
-              </tbody>
-            </table>
-          </div>
-        </GlassCard>
-      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { collection, getDocs, query, orderBy, where, doc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
-import { createAuthUser, db } from "@/lib/firebase";
+import { createAuthUser, db, excluirUsuario } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { AppUser, ROLE_CONFIG } from "@/types";
@@ -12,8 +12,9 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Shield, UserPlus, Mail, Pencil, Power, Trash2 } from "lucide-react";
+import { NovaSenha } from "@/components/painel/NovaSenha";
 import toast from "react-hot-toast";
-import { formatDate } from "@/lib/utils";
+import { formatDate, acessoCurto } from "@/lib/utils";
 import { registrarAtividade } from "@/lib/firestore";
 import { Modal } from "@/components/ui/Modal";
 
@@ -73,7 +74,7 @@ export default function AdminsPage() {
   async function handleEdit() {
     if (!editModal) return;
     try {
-      await updateDoc(doc(db, "usuarios", editModal.uid), { nome: editForm.nome, email: editForm.email });
+      await updateDoc(doc(db, "usuarios", editModal.uid), { nome: editForm.nome });
       await registrarAtividade({ acao: "editou_admin_master", usuarioId: userData!.uid, usuarioNome: userData!.nome, usuarioRole: userData!.role, detalhes: `Editou admin master ${editModal.nome}` });
       toast.success("Admin Master atualizado"); setEditModal(null); loadAdmins();
     } catch (e) { toast.error("Erro ao atualizar admin master", { duration: 4000 }); }
@@ -83,12 +84,12 @@ export default function AdminsPage() {
     if (!excluirModal) return;
     setExcluirSaving(true);
     try {
-      await deleteDoc(doc(db, "usuarios", excluirModal.uid));
+      await excluirUsuario(excluirModal.uid);
       await registrarAtividade({ acao: "excluiu_admin_master", usuarioId: userData!.uid, usuarioNome: userData!.nome, usuarioRole: userData!.role, detalhes: `Excluiu admin master ${excluirModal.nome}` });
       toast.success("Admin Master excluído");
       setExcluirModal(null);
       loadAdmins();
-    } catch (e) { toast.error("Erro ao excluir admin master", { duration: 4000 }); } finally { setExcluirSaving(false); }
+    } catch (e) { toast.error((e as Error).message || "Erro ao excluir", { duration: 6000 }); } finally { setExcluirSaving(false); }
   }
 
   if (!userData || !isSuperOrMaster(userData)) return null;
@@ -127,7 +128,7 @@ export default function AdminsPage() {
                     <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-purple-700 flex items-center justify-center text-white font-bold">{c.nome.charAt(0)}</div>
                     <div>
                       <p className="text-white font-medium text-sm">{c.nome}</p>
-                      <div className="flex items-center gap-1"><Mail size={12} className="text-white/30" /><p className="text-xs text-white/40">{c.email}</p></div>
+                      <div className="flex items-center gap-1"><Mail size={12} className="text-white/30 shrink-0" /><p className="text-xs text-white/40 truncate">{acessoCurto(c.email)}</p></div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -155,7 +156,8 @@ export default function AdminsPage() {
       <Modal open={!!editModal} onClose={() => setEditModal(null)} title="Editar Administrador">
         <div className="space-y-4">
           <Input label="Nome" value={editForm.nome} onChange={(e) => setEditForm({ ...editForm, nome: e.target.value })} />
-          <Input label="Email" type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} />
+          <Input label="E-mail de acesso (não muda)" type="email" value={editForm.email} disabled readOnly />
+          {editModal && <NovaSenha pessoa={editModal} />}
           <p className="text-xs text-amber-400/70">⚠ O e-mail de login no Firebase Auth não será alterado. Para alterar o acesso, exclua e recrie o usuário.</p>
           <div className="flex gap-3 pt-2">
             <Button onClick={handleEdit} className="flex-1">Salvar</Button>

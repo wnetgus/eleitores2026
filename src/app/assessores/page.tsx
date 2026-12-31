@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo, useRef } from "react";
 import { collection, getDocs, query, orderBy, where, doc, setDoc, updateDoc, getDoc, deleteDoc, addDoc, limit } from "firebase/firestore";
-import { createAuthUser, db } from "@/lib/firebase";
+import { createAuthUser, db, excluirUsuario } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppUser, Gabinete, Eleitor, ROLE_CONFIG } from "@/types";
@@ -12,11 +12,11 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Select } from "@/components/ui/Select";
-import { BuscaGlobal } from "@/components/ui/BuscaGlobal";
 import { BuscaOperacional, FiltrosOperacionais } from "@/components/ui/BuscaOperacional";
 import { Shield, UserPlus, Mail, Pencil, Building2, Trash2, MapPin, Users, TrendingUp, TrendingDown, X, Plus, AlertTriangle } from "lucide-react";
+import { NovaSenha } from "@/components/painel/NovaSenha";
 import toast from "react-hot-toast";
-import { formatDate, sugerirEmail, parseDate } from "@/lib/utils";
+import { formatDate, sugerirEmail, parseDate, acessoCurto } from "@/lib/utils";
 import { registrarAtividade, registrarMemoriaAutomatica } from "@/lib/firestore";
 import { Modal } from "@/components/ui/Modal";
 
@@ -114,14 +114,6 @@ export default function AssessoresPage() {
   const [excluirSaving, setExcluirSaving] = useState(false);
   const [todosGabinetes, setTodosGabinetes] = useState<Gabinete[]>([]);
   const [filtros, setFiltros] = useState<FiltrosOperacionais>({ texto: "" });
-  const [modalCriarAssessoria, setModalCriarAssessoria] = useState(false);
-  const [formAssessoria, setFormAssessoria] = useState({
-    nomeAssessor: "",
-    municipio: "",
-    metaInicial: 100,
-    estrutura: { coordenadorRegional: true, nucleoUrbano: true, nucleoRural: false, liderancas: false },
-  });
-  const [salvandoAssessoria, setSalvandoAssessoria] = useState(false);
 
   const [gabinetesMap, setGabinetesMap] = useState<Record<string, { nome: string; politicoNome: string; cargo: string }>>({});
   const [coordenaoresExec, setCoordenadoresExec] = useState<AppUser[]>([]);
@@ -137,7 +129,7 @@ export default function AssessoresPage() {
 
   useEffect(() => {
     if (form.nome && !emailManual) {
-      const sugestao = sugerirEmail(form.nome, "assessor");
+      const sugestao = sugerirEmail(form.nome);
       if (sugestao) setForm((f) => ({ ...f, email: sugestao }));
     }
   }, [form.nome, emailManual]);
@@ -222,7 +214,7 @@ export default function AssessoresPage() {
   async function handleEdit() {
     if (!editModal) return;
     try {
-      const patch: Record<string, any> = { nome: editForm.nome, email: editForm.email, cidades: editForm.cidades };
+      const patch: Record<string, any> = { nome: editForm.nome, cidades: editForm.cidades };
       if (editForm.cidades.length > 0) patch.cidadePrincipal = editForm.cidades[0];
       await updateDoc(doc(db, "usuarios", editModal.uid), patch);
       await registrarAtividade({ acao: "editou_assessor", usuarioId: userData!.uid, usuarioNome: userData!.nome, usuarioRole: userData!.role, detalhes: `Editou assessor ${editModal.nome}` });
@@ -234,12 +226,12 @@ export default function AssessoresPage() {
     if (!excluirModal) return;
     setExcluirSaving(true);
     try {
-      await deleteDoc(doc(db, "usuarios", excluirModal.uid));
+      await excluirUsuario(excluirModal.uid);
       await registrarAtividade({ acao: "excluiu_assessor", usuarioId: userData!.uid, usuarioNome: userData!.nome, usuarioRole: userData!.role, detalhes: `Excluiu assessor ${excluirModal.nome}` });
       toast.success("Assessor excluído");
       setExcluirModal(null);
       loadAssessores();
-    } catch (e) { toast.error("Erro ao excluir", { duration: 4000 }); } finally { setExcluirSaving(false); }
+    } catch (e) { toast.error((e as Error).message || "Erro ao excluir", { duration: 6000 }); } finally { setExcluirSaving(false); }
   }
 
   const statsExec = useMemo(() => {
@@ -321,49 +313,6 @@ export default function AssessoresPage() {
   if (!userData || !podeAcessar) return null;
   const config = getRoleConfig(userData);
 
-  async function salvarAssessoria() {
-    if (!podeGerenciar) { toast.error("Ação restrita ao assessor executivo", { duration: 4000 }); return; }
-    const municipioFinal = (formAssessoria.municipio.trim() || cidadeParam || "").trim();
-    if (!formAssessoria.nomeAssessor.trim()) {
-      toast.error("Informe o nome do assessor responsável", { duration: 4000 }); return;
-    }
-    if (!municipioFinal) { toast.error("Informe o município da assessoria", { duration: 4000 }); return; }
-    setSalvandoAssessoria(true);
-    try {
-      await addDoc(collection(db, "assessorias"), {
-        municipio: municipioFinal,
-        campanhaId: userData?.campanhaId || userData?.gabineteId || "",
-        assessorId: "",
-        assessorNome: formAssessoria.nomeAssessor.trim(),
-        metaInicial: formAssessoria.metaInicial,
-        status: "ativa",
-        estrutura: formAssessoria.estrutura,
-        criadoEm: new Date(),
-        criadoPor: userData?.uid ?? "",
-      });
-      toast.success(`Assessoria de ${municipioFinal} criada`);
-      await registrarMemoriaAutomatica({
-        campanhaId: userData?.campanhaId || userData?.gabineteId || "",
-        tipo: "expansao",
-        titulo: `Assessoria criada em ${municipioFinal}`,
-        descricao: `Assessoria regional estabelecida em ${municipioFinal} por ${formAssessoria.nomeAssessor.trim()}.`,
-        prioridade: "media",
-        status: "aberto",
-        cidade: municipioFinal,
-        responsavelId: userData?.uid,
-        responsavelNome: userData?.nome,
-      });
-      setModalCriarAssessoria(false);
-      setFormAssessoria({ nomeAssessor: "", municipio: "", metaInicial: 100, estrutura: { coordenadorRegional: true, nucleoUrbano: true, nucleoRural: false, liderancas: false } });
-      await loadAssessores();
-    } catch (err) {
-      console.error(err);
-      toast.error("Erro ao salvar. Tente novamente", { duration: 4000 });
-    } finally {
-      setSalvandoAssessoria(false);
-    }
-  }
-
   if (isPolitico(userData) || isAssessorExecutivo(userData)) {
     const totalBracos = statsExec.length;
     const bracosAtivos = statsExec.filter((s) => s.recentes30 > 0).length;
@@ -372,10 +321,10 @@ export default function AssessoresPage() {
 
     return (
       <div className="space-y-6 animate-in">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${config.gradient} flex items-center justify-center text-lg`}>🗺️</div>
           <div className="flex-1">
-            <h1 className="text-2xl font-bold text-white">Desempenho das Assessorias</h1>
+            <h1 className="text-2xl font-bold text-white">Assessores</h1>
             <p className="text-sm text-amber-400/70">
               {totalBracos} {totalBracos === 1 ? "braço regional" : "braços regionais"} do mandato
               {bracosAtivos > 0 && ` · ${bracosAtivos} com atividade nos últimos 30 dias`}
@@ -383,155 +332,13 @@ export default function AssessoresPage() {
           </div>
           {podeGerenciar && (
             <button
-              onClick={() => setModalCriarAssessoria(true)}
+              onClick={() => router.push("/equipe?novo=assessor")}
               className="shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/20 text-emerald-400 text-xs font-semibold border border-emerald-500/30 hover:bg-emerald-500/30 transition-colors"
             >
-              + Nova Assessoria
+              + Assessor
             </button>
           )}
-          <BuscaGlobal userData={userData} />
         </div>
-
-        {/* Modal grande — pré-formulário Criar Assessoria */}
-        {modalCriarAssessoria && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" onClick={() => setModalCriarAssessoria(false)}>
-            <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-6 w-full max-w-2xl space-y-6 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-
-              {/* Topo */}
-              <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                <span className="text-sm shrink-0">✅</span>
-                <div>
-                  <p className="text-xs font-bold text-emerald-400 tracking-wider">MODO OPERACIONAL</p>
-                  <p className="text-[11px] text-white/40">Criação real da assessoria regional. Dados serão salvos no Firestore.</p>
-                </div>
-              </div>
-
-              {/* Seção 1 — Nome do Assessor */}
-              <div className="space-y-1.5">
-                <p className="text-xs font-medium text-white/40 uppercase tracking-wider">Nome do Assessor</p>
-                <input
-                  value={formAssessoria.nomeAssessor}
-                  onChange={(e) => setFormAssessoria((f) => ({ ...f, nomeAssessor: e.target.value }))}
-                  placeholder="Ex: Pedro Coelho"
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-white/25 focus:outline-none focus:border-red-500/50 transition-colors"
-                />
-              </div>
-
-              {/* Seção 2 — Município */}
-              <div className="space-y-1.5">
-                <p className="text-xs font-medium text-white/40 uppercase tracking-wider">Município</p>
-                {cidadeParam ? (
-                  <input
-                    disabled
-                    value={cidadeParam}
-                    readOnly
-                    className="w-full bg-white/[0.03] border border-white/[0.07] rounded-xl px-3 py-2.5 text-sm text-white/50 cursor-not-allowed"
-                  />
-                ) : (
-                  <input
-                    value={formAssessoria.municipio}
-                    onChange={(e) => setFormAssessoria((f) => ({ ...f, municipio: e.target.value }))}
-                    placeholder="Ex: Petrolina"
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-white/25 focus:outline-none focus:border-emerald-500/50 transition-colors"
-                  />
-                )}
-              </div>
-
-              {/* Seção 3 — Meta Inicial */}
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-white/40 uppercase tracking-wider">Meta Inicial</p>
-                <div className="grid grid-cols-3 gap-3">
-                  {([50, 100, 200] as const).map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => setFormAssessoria((f) => ({ ...f, metaInicial: v }))}
-                      className={`flex items-center gap-2.5 px-3 py-3 rounded-xl border transition-colors ${
-                        formAssessoria.metaInicial === v
-                          ? "bg-red-500/10 border-red-500/30"
-                          : "bg-white/[0.02] border-white/[0.06] hover:border-white/20"
-                      }`}
-                    >
-                      <div className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
-                        formAssessoria.metaInicial === v ? "border-red-500" : "border-white/20"
-                      }`}>
-                        {formAssessoria.metaInicial === v && <div className="w-2 h-2 rounded-full bg-red-500" />}
-                      </div>
-                      <span className={`text-sm font-medium ${formAssessoria.metaInicial === v ? "text-red-400" : "text-white/30"}`}>
-                        {v} apoiadores
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Seção 4 — Estrutura Inicial */}
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-white/40 uppercase tracking-wider">Estrutura Inicial</p>
-                <div className="space-y-2">
-                  {(
-                    [
-                      { key: "coordenadorRegional" as const, label: "Coordenador Regional"    },
-                      { key: "nucleoUrbano"         as const, label: "Núcleo Urbano"           },
-                      { key: "nucleoRural"          as const, label: "Núcleo Rural"            },
-                      { key: "liderancas"           as const, label: "Lideranças Comunitárias" },
-                    ]
-                  ).map(({ key, label }) => (
-                    <label key={key} className="flex items-center gap-2.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={formAssessoria.estrutura[key]}
-                        onChange={(e) => setFormAssessoria((f) => ({
-                          ...f,
-                          estrutura: { ...f.estrutura, [key]: e.target.checked },
-                        }))}
-                        className="w-4 h-4 accent-red-500"
-                      />
-                      <span className={`text-sm ${formAssessoria.estrutura[key] ? "text-white/70" : "text-white/30"}`}>{label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* Seção 5 — Resumo Executivo */}
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-white/40 uppercase tracking-wider">Resumo Executivo</p>
-                <div className="bg-white/[0.02] border border-white/[0.06] rounded-xl p-4 space-y-2.5">
-                  {[
-                    { label: "Município",           value: cidadeParam ?? "—",                                                                          highlight: false },
-                    { label: "Apoiadores atuais",   value: String(eleitoresExec.filter(e => e.cidade === cidadeParam).length) || "0",                   highlight: false },
-                    { label: "Situação",            value: "Sem Assessoria Regional",                                                                   highlight: false },
-                    { label: "Prioridade",          value: "CRÍTICA",                                                                                   highlight: true  },
-                  ].map(({ label, value, highlight }) => (
-                    <div key={label} className="flex items-center justify-between text-sm">
-                      <span className="text-white/35">{label}</span>
-                      <span className={highlight ? "text-red-400 font-semibold text-xs tracking-wider" : "text-white/60"}>
-                        {value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Rodapé */}
-              <div className="flex gap-3 pt-1">
-                <button
-                  onClick={() => setModalCriarAssessoria(false)}
-                  className="px-5 py-2.5 rounded-xl bg-white/5 text-white/50 text-sm hover:bg-white/10 transition-colors"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={salvarAssessoria}
-                  disabled={salvandoAssessoria}
-                  className="flex-1 py-2.5 rounded-xl bg-red-500 text-white text-sm font-semibold hover:bg-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {salvandoAssessoria ? "Salvando…" : "Confirmar Estrutura"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Banner contextual — vindo da Central de Pendências */}
         {acaoParam === "nova" && cidadeParam && (
@@ -549,10 +356,10 @@ export default function AssessoresPage() {
                 </div>
               </div>
               <button
-                onClick={() => setModalCriarAssessoria(true)}
+                onClick={() => router.push("/equipe?novo=assessor")}
                 className="shrink-0 px-4 py-2 rounded-xl bg-red-500 text-white text-xs font-semibold hover:bg-red-600 transition-colors"
               >
-                Criar Assessoria
+                Adicionar assessor
               </button>
             </div>
           </GlassCard>
@@ -748,7 +555,6 @@ export default function AssessoresPage() {
           <h1 className="text-2xl font-bold text-white">Assessores Parlamentares</h1>
           <p className="text-sm text-purple-400">Gerencie a equipe de assessores do gabinete</p>
         </div>
-        <BuscaGlobal userData={userData} />
       </div>
 
       {podeGerenciar && (
@@ -801,7 +607,7 @@ export default function AssessoresPage() {
                       <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-purple-700 flex items-center justify-center text-white font-bold">{c.nome.charAt(0)}</div>
                       <div>
                         <p className="text-white font-medium text-sm">{c.nome}</p>
-                        <div className="flex items-center gap-1"><Mail size={12} className="text-white/30" /><p className="text-xs text-white/40">{c.email}</p></div>
+                        <div className="flex items-center gap-1"><Mail size={12} className="text-white/30 shrink-0" /><p className="text-xs text-white/40 truncate">{acessoCurto(c.email)}</p></div>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -867,7 +673,8 @@ export default function AssessoresPage() {
       <Modal open={!!editModal} onClose={() => setEditModal(null)} title="Editar Assessor">
         <div className="space-y-4">
           <Input label="Nome" value={editForm.nome} onChange={(e) => setEditForm({ ...editForm, nome: e.target.value })} />
-          <Input label="Email" type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} />
+          <Input label="E-mail de acesso (não muda)" type="email" value={editForm.email} disabled readOnly />
+          {editModal && <NovaSenha pessoa={editModal} />}
           <CidadesInput
             value={editForm.cidades}
             onChange={(cidades) => setEditForm({ ...editForm, cidades })}

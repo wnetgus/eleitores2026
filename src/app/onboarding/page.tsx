@@ -7,6 +7,7 @@ import { createAuthUser } from "@/lib/firebase";
 import { registrarAtividade } from "@/lib/firestore";
 import { getCidades } from "@/lib/estados-cidades";
 import { Crown, Users, CheckCircle, ChevronRight, MapPin, ArrowRight } from "lucide-react";
+import { senhaInicial } from "@/lib/utils";
 import toast from "react-hot-toast";
 
 const ESTADOS_PE = ["PE"];
@@ -25,9 +26,9 @@ export default function OnboardingPage() {
   const [saving, setSaving] = useState(false);
   const [assessorCriado, setAssessorCriado] = useState<{ nome: string; email: string } | null>(null);
 
-  const [form, setForm] = useState({
-    nome: "", email: "", password: "111111", cidades: [] as string[],
-  });
+  const [form, setForm] = useState(() => ({
+    nome: "", email: "", password: senhaInicial(), cidades: [] as string[],
+  }));
 
   const campanhaId = userData?.campanhaId || userData?.gabineteId || "";
   const nomeGabinete = userData?.nome || "Seu gabinete";
@@ -327,8 +328,8 @@ export default function OnboardingPage() {
               {[
                 "O assessor faz login e define seu território",
                 "Ele cria os coordenadores da região",
-                "Os coordenadores cadastram os mobilizadores",
-                "Mobilizadores registram os eleitores",
+                "Os coordenadores cadastram os militantes",
+                "Militantes registram os eleitores",
               ].map((item, i) => (
                 <div key={i} className="flex items-start gap-2">
                   <span className="text-emerald-500 text-sm shrink-0 mt-0.5">→</span>

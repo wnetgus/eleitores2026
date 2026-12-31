@@ -371,7 +371,7 @@ function buildEleitoresSheet(wb: ExcelJS.Workbook, eleitores: EleitorData[]) {
   ws.properties.tabColor = { argb: "FF1E3A5F" };
   ws.columns = [{ width: 28 }, { width: 16 }, { width: 8 }, { width: 18 }, { width: 14 }, { width: 12 }, { width: 20 }, { width: 20 }, { width: 13 }];
 
-  const headers = ["Nome", "Telefone", "UF", "Cidade / Bairro", "Grau de Apoio", "Intenção", "Coordenador", "Mobilizador", "Cadastro"];
+  const headers = ["Nome", "Telefone", "UF", "Cidade / Bairro", "Grau de Apoio", "Intenção", "Coordenador", "Militante", "Cadastro"];
   headers.forEach((h, i) => {
     const cell = ws.getCell(1, i + 1);
     cell.value = h;
@@ -497,7 +497,7 @@ function buildFilteredSheet(wb: ExcelJS.Workbook, name: string, headerArgb: stri
 
   const filtered = eleitores.filter(filter);
 
-  const headers = ["Nome", "Telefone", "Cidade / Bairro", "Grau de Apoio", "Coordenador", "Mobilizador", "Cadastro"];
+  const headers = ["Nome", "Telefone", "Cidade / Bairro", "Grau de Apoio", "Coordenador", "Militante", "Cadastro"];
   headers.forEach((h, i) => {
     const cell = ws.getCell(1, i + 1);
     cell.value = h;
@@ -544,6 +544,12 @@ export async function POST(req: NextRequest) {
     const userRole      = (userDoc.data()?.role ?? "") as string;
     const userCampanhaId = (userDoc.data()?.campanhaId || userDoc.data()?.gabineteId || "") as string;
 
+    // Militante não exporta; coordenador e assessor exportam só a própria equipe
+    const PODE_EXPORTAR = ["super_admin", "admin_master", "politico", "prefeito", "vereador", "assessor_executivo", "assessor", "coordenador"];
+    if (!userDoc.exists || userDoc.data()?.ativo === false || !PODE_EXPORTAR.includes(userRole)) {
+      return NextResponse.json({ error: "Seu perfil não tem permissão para exportar" }, { status: 403 });
+    }
+
     const body = await req.json();
     const { titulo, party, gabineteNome, tipo, campanhaId: requestedCampanhaId, filtros }: {
       titulo: string; party?: string; gabineteNome?: string; tipo?: string; campanhaId?: string;
@@ -576,7 +582,11 @@ export async function POST(req: NextRequest) {
 
     // Aplica filtro indexado (apenas o mais específico, para usar o índice composto certo)
     const baseQ = adminDb.collection("eleitores").where("campanhaId", "==", effectiveCampanhaId);
-    const indexedQ = filtros?.colaboradorId
+    const indexedQ = userRole === "coordenador"
+      ? baseQ.where("coordenadorId", "==", uid)
+      : userRole === "assessor"
+      ? baseQ.where("assessorId", "==", uid)
+      : filtros?.colaboradorId
       ? baseQ.where("colaboradorId",  "==", filtros.colaboradorId)
       : filtros?.coordenadorId
       ? baseQ.where("coordenadorId",  "==", filtros.coordenadorId)
@@ -591,7 +601,11 @@ export async function POST(req: NextRequest) {
       ),
     ]);
 
-    let eleitores: EleitorData[] = snap.docs.map((d) => {
+    const docs = snap.docs.filter((d) =>
+      (!filtros?.colaboradorId || d.data().colaboradorId === filtros.colaboradorId) &&
+      (!filtros?.coordenadorId || d.data().coordenadorId === filtros.coordenadorId)
+    );
+    let eleitores: EleitorData[] = docs.map((d) => {
       const data = d.data();
       return {
         nomeCompleto:    (data.nomeCompleto || data.nome || "") as string,
@@ -701,7 +715,7 @@ export async function POST(req: NextRequest) {
     const fracos = eleitores.filter((e) => e.grauApoio === "fraco").length;
     const indecisos = eleitores.filter((e) => e.grauApoio === "indeciso").length;
 
-    const headers = ["Nome", "Telefone", "Documento", "UF", "Cidade", "Grau", "Voto", "Colaborador", "Data"];
+    const headers = ["Nome", "Telefone", "Documento", "UF", "Cidade", "Grau", "Voto", "Militante", "Data"];
     let tr = 5;
     headers.forEach((h, i) => {
       const cell = ws.getCell(tr, i + 1);

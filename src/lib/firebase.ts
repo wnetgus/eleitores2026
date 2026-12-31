@@ -1,10 +1,11 @@
 import { initializeApp, getApps } from "firebase/app";
 import {
   getAuth,
+  connectAuthEmulator,
   browserSessionPersistence,
   setPersistence,
 } from "firebase/auth";
-import { initializeFirestore, persistentLocalCache, persistentSingleTabManager } from "firebase/firestore";
+import { connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentSingleTabManager } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -25,6 +26,13 @@ const db = initializeFirestore(app, {
     tabManager: persistentSingleTabManager({ forceOwnership: true }),
   }),
 });
+
+// Modo de teste (npm run teste): banco e contas simulados neste computador.
+// Nunca é ligado no site publicado: a variável só existe nesse comando.
+if (process.env.NEXT_PUBLIC_EMULADOR === "1") {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  connectFirestoreEmulator(db, "127.0.0.1", 8080);
+}
 
 // Android Chrome treats http://192.168.x.x as a non-secure context (unlike localhost).
 // Firebase Auth's default IndexedDB persistence fails silently on non-secure origins,
@@ -69,6 +77,20 @@ export async function createAuthUser(
 
   const { uid } = await res.json();
   return uid as string;
+}
+
+// Remove o perfil e o login de alguém da equipe (o servidor confere a hierarquia).
+export async function excluirUsuario(uid: string): Promise<void> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Sessão expirada — faça login novamente");
+  const res = await fetch(`/api/auth/delete?uid=${encodeURIComponent(uid)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? `Erro ${res.status}`);
+  }
 }
 
 export { app, auth, db };

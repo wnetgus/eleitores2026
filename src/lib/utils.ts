@@ -63,23 +63,24 @@ export function mascaraDocumento(tipo: string, valor: string): string {
   return valor.replace(/\D/g, "");
 }
 
-const dominioPorRole: Record<string, string> = {
-  assessor: "assessora.com",
-  coordenador: "coordenador.com",
-  colaborador: "colaborador.com",
-  politico: "deputado.com",
-  prefeito: "prefeito.com",
-  vereador: "vereador.com",
-};
+/*
+ * Domínio dos acessos sem e-mail próprio. Tem de ser nosso: num domínio de terceiros,
+ * o dono dele receberia o link de "esqueci minha senha" da equipe.
+ */
+export const DOMINIO_ACESSO = "eleitores2026.vercel.app";
 
-export function sugerirEmail(nome: string, role: string): string {
-  const dominio = dominioPorRole[role] || "email.com";
-  const slug = nome
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9\s]/g, "")
-    .trim()
-    .replace(/\s+/g, ".");
-  return slug ? `${slug}@${dominio}` : "";
+export function sugerirEmail(nome: string): string {
+  const partes = nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, "").trim().split(/\s+/).filter(Boolean);
+  if (!partes.length) return "";
+  return `${partes.length > 1 ? `${partes[0]}.${partes[partes.length - 1]}` : partes[0]}@${DOMINIO_ACESSO}`;
+}
+
+/** Na entrada, basta "maria.silva": o domínio é completado. */
+export const completarAcesso = (v: string) => { const t = v.trim().toLowerCase(); return !t || t.includes("@") ? t : `${t}@${DOMINIO_ACESSO}`; };
+/** O que a pessoa precisa digitar para entrar. */
+export const acessoCurto = (email: string) => email.replace(`@${DOMINIO_ACESSO}`, "");
+
+/** Senha inicial sorteada: fácil de ditar, diferente para cada pessoa. */
+export function senhaInicial(): string {
+  return String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)) + "ab";
 }

@@ -1,42 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb, verifyToken } from "@/lib/firebase-admin";
 
-const CRON_SECRET = process.env.CRON_SECRET;
-const COLLECTIONS = ["usuarios", "eleitores", "missoes", "atividades", "solicitacoes"];
+const COLECOES = [
+  "campanhas", "usuarios", "eleitores", "candidatos", "metas", "missoes", "determinacoes",
+  "assessorias", "coordenacoes", "memoriaMandato", "atividades", "_solicitacoes_lgpd",
+];
 
+/** Cópia completa do banco em um arquivo, só para o Super Admin. */
 export async function POST(req: NextRequest) {
-  // Aceita chamada do cron (via secret) ou de super_admin autenticado
-  const cronHeader = req.headers.get("x-cron-secret");
-  const isCronCall = CRON_SECRET && cronHeader === CRON_SECRET;
-
-  if (!isCronCall) {
-    const uid = await verifyToken(req);
-    if (!uid) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
-    const callerDoc = await adminDb.doc(`usuarios/${uid}`).get();
-    if (callerDoc.data()?.role !== "super_admin") {
-      return NextResponse.json({ error: "Apenas super_admin pode disparar backup manual" }, { status: 403 });
-    }
+  const uid = await verifyToken(req);
+  if (!uid) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+  const caller = (await adminDb.doc(`usuarios/${uid}`).get()).data();
+  if (caller?.role !== "super_admin" || caller.ativo === false) {
+    return NextResponse.json({ error: "Apenas o Super Admin pode baixar a cópia de segurança" }, { status: 403 });
   }
 
-  const timestamp = new Date().toISOString().slice(0, 10);
-  const backupRef = adminDb.doc(`_backups/${timestamp}`);
-
-  const contagemPorColecao: Record<string, number> = {};
-  let totalDocs = 0;
-
-  for (const col of COLLECTIONS) {
-    const snap = await adminDb.collection(col).get();
-    contagemPorColecao[col] = snap.size;
-    totalDocs += snap.size;
+  const dados: Record<string, Record<string, unknown>> = {};
+  const contagem: Record<string, number> = {};
+  for (const nome of COLECOES) {
+    const snap = await adminDb.collection(nome).get();
+    dados[nome] = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
+    contagem[nome] = snap.size;
   }
+  const dia = new Date().toISOString().slice(0, 10);
+  await adminDb.doc(`_backups/${dia}`).set({ criadoEm: new Date(), porId: uid, colecoes: contagem });
 
-  // Armazena apenas metadados — dados completos ficam no Firebase Admin (não no Firestore)
-  // para evitar limite de 1MB por documento e exposição via vazamento de credenciais
-  await backupRef.set({
-    criadoEm: new Date(),
-    totalDocumentos: totalDocs,
-    colecoes: contagemPorColecao,
+  return new NextResponse(JSON.stringify({ geradoEm: new Date().toISOString(), contagem, dados }), {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="backup-eleitores-${dia}.json"`,
+      "Cache-Control": "no-store",
+    },
   });
-
-  return NextResponse.json({ success: true, data: timestamp, totalDocumentos: totalDocs });
 }

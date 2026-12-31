@@ -303,7 +303,7 @@ export function executarMotorTerritorial(territorios: TerritorioPolitico[]): Mot
       pendencias.push(criarPendencia({
         tipo: "alta",
         titulo: "Equipe Improdutiva",
-        descricao: `${t.cidade} tem ${t.colaboradoresCount} colaboradores mas nenhum cadastro nos últimos 30 dias.`,
+        descricao: `${t.cidade} tem ${t.colaboradoresCount} militantes mas nenhum cadastro nos últimos 30 dias.`,
         territorio: t.cidade,
         origem: "Força Territorial",
         destino: "/colaboradores",
@@ -312,7 +312,7 @@ export function executarMotorTerritorial(territorios: TerritorioPolitico[]): Mot
       agenda.push({
         cidade: t.cidade,
         titulo: "Avaliar Produtividade da Equipe",
-        descricao: `${t.colaboradoresCount} colaboradores sem produção em 30 dias. Investigar motivo.`,
+        descricao: `${t.colaboradoresCount} militantes sem produção em 30 dias. Investigar motivo.`,
         responsavel: resp,
         prioridade: "alta",
         status: "esta_semana",

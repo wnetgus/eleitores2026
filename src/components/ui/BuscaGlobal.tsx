@@ -15,7 +15,7 @@ type Resultado =
   | { tipo: "gabinete"; item: Gabinete };
 
 const roleLabel: Record<string, string> = {
-  colaborador: "Colaborador",
+  colaborador: "Militante",
   coordenador: "Coordenador",
   assessor: "Assessor",
   politico: "Político",
@@ -43,8 +43,8 @@ const roleBg: Record<string, string> = {
 
 function getSearchPlaceholder(role: string): string {
   if (["super_admin", "admin_master"].includes(role)) return "Buscar pessoa, gabinete ou cidade...";
-  if (["assessor", "politico", "prefeito", "vereador"].includes(role)) return "Buscar coordenador, colaborador ou eleitor...";
-  if (role === "coordenador") return "Buscar colaborador ou eleitor...";
+  if (["assessor", "politico", "prefeito", "vereador"].includes(role)) return "Buscar coordenador, militante ou eleitor...";
+  if (role === "coordenador") return "Buscar militante ou eleitor...";
   return "Buscar...";
 }
 
@@ -212,7 +212,7 @@ export function BuscaGlobal({ placeholder, userData }: BuscaProps) {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar colaborador, coordenador, assessor, gabinete..."
+                placeholder="Buscar militante, coordenador, assessor, gabinete..."
                 className="flex-1 bg-transparent text-white text-sm placeholder-white/30 outline-none"
               />
               {query && (

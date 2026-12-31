@@ -1,5 +1,7 @@
 "use client";
 
+import { AcessoCriado } from "@/components/painel/AcessoCriado";
+import { carregarEquipe } from "@/lib/escopo";
 import { useEffect, useState } from "react";
 import { collection, getDocs, query, orderBy, where, doc, updateDoc, getDoc, setDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
 import { createAuthUser, db } from "@/lib/firebase";
@@ -10,7 +12,7 @@ import { isAssessor, isAssessorExecutivo, isSuperOrMaster } from "@/lib/permissi
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { formatDate } from "@/lib/utils";
+import { formatDate, senhaInicial, acessoCurto } from "@/lib/utils";
 import { registrarAtividade } from "@/lib/firestore";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { UserCheck, UserX, Loader2, Mail, Clock, ThumbsUp, ThumbsDown, MessageSquare } from "lucide-react";
@@ -47,20 +49,8 @@ export default function SolicitacoesPage() {
     try {
       let data: AppUser[] = [];
       if (isAssessor(userData) && !isAssessorExecutivo(userData)) {
-        const coordSnap = await getDocs(
-          query(collection(db, "usuarios"), where("role", "==", "coordenador"), where("assessorId", "==", userData.uid))
-        );
-        const coordIds = coordSnap.docs.map((d) => d.id);
-        if (coordIds.length > 0) {
-          const campanhaId = userData?.campanhaId || userData?.gabineteId;
-          const solSnap = campanhaId
-            ? query(collection(db, "usuarios"), where("role", "==", "colaborador"), where("coordenadorId", "in", coordIds), where("campanhaId", "==", campanhaId))
-            : query(collection(db, "usuarios"), where("role", "==", "colaborador"), where("coordenadorId", "in", coordIds));
-          const snap = await getDocs(solSnap);
-          data = snap.docs
-            .map((d) => ({ uid: d.id, ...d.data() } as AppUser))
-            .filter((u) => u.status === "pendente" || u.status === "recusado");
-        }
+        data = (await carregarEquipe(userData))
+          .filter((u) => u.role === "colaborador" && (u.status === "pendente" || u.status === "recusado"));
       } else {
         const campanhaId = userData?.campanhaId || userData?.gabineteId;
         const baseQ = campanhaId && !isSuperOrMaster(userData)
@@ -120,6 +110,8 @@ export default function SolicitacoesPage() {
     load();
   }, [userData]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [acesso, setAcesso] = useState<{ nome: string; telefone?: string; email: string; senha: string } | null>(null);
+
   async function handleAprovar(s: AppUser) {
     setProcessingId(s.uid);
     setSolicitacoes((prev) => prev.filter((x) => x.uid !== s.uid));
@@ -128,7 +120,7 @@ export default function SolicitacoesPage() {
       await updateDoc(doc(db, "usuarios", s.uid), { status: "aprovado" });
 
       // Passo 2+3: cria conta Auth e perfil via app secundário (sessão principal preservada)
-      const senhaTemp = Math.random().toString(36).slice(-8).toUpperCase() + Math.floor(Math.random() * 100);
+      const senhaTemp = senhaInicial();
       const { uid: _oldUid, status: _st, solicitadoPor: _sp, solicitadoPorNome: _spn, ...dadosBase } = s as any;
       await createAuthUser(s.email, senhaTemp, {
         ...dadosBase,
@@ -141,13 +133,12 @@ export default function SolicitacoesPage() {
 
       await registrarAtividade({
         acao: "aprovou_colaborador", usuarioId: userData!.uid, usuarioNome: userData!.nome,
-        usuarioRole: userData!.role, detalhes: `Aprovou colaborador ${s.nome} (solicitado por ${s.solicitadoPorNome || "N/I"})`,
+        usuarioRole: userData!.role, detalhes: `Aprovou militante ${s.nome} (solicitado por ${s.solicitadoPorNome || "N/I"})`,
       });
-      try { await navigator.clipboard.writeText(senhaTemp); } catch { /* clipboard não disponível */ }
-      toast.success(`✅ ${s.nome} aprovado! Senha ${senhaTemp} copiada — peça ao colaborador para redefinir no primeiro acesso.`, { duration: 15000 });
+      setAcesso({ nome: s.nome, telefone: s.telefone, email: s.email, senha: senhaTemp });
     } catch (e: any) {
       setSolicitacoes((prev) => [s, ...prev]);
-      toast.error(e.code === "auth/email-already-in-use" ? "Email já está em uso por outra conta" : "Erro ao aprovar");
+      toast.error(e.code === "auth/email-already-in-use" ? "Email já está em uso por outra conta" : e.message || "Erro ao aprovar");
     } finally { setProcessingId(null); }
   }
 
@@ -175,12 +166,12 @@ export default function SolicitacoesPage() {
       await updateDoc(doc(db, "usuarios", original.uid), updateData);
       await registrarAtividade({
         acao: "recusou_colaborador", usuarioId: userData!.uid, usuarioNome: userData!.nome,
-        usuarioRole: userData!.role, detalhes: `Recusou colaborador ${original.nome}: ${motivosRecusa.find(m => m.value === motivo)?.label}${justificativa ? ` - ${justificativa}` : ""}`,
+        usuarioRole: userData!.role, detalhes: `Recusou militante ${original.nome}: ${motivosRecusa.find(m => m.value === motivo)?.label}${justificativa ? ` - ${justificativa}` : ""}`,
       });
-      toast.success("Colaborador recusado");
+      toast.success("Militante recusado");
     } catch (e) {
       setSolicitacoes((prev) => prev.map((x) => x.uid === original.uid ? original : x));
-      toast.error("Erro ao recusar colaborador", { duration: 4000 });
+      toast.error("Erro ao recusar militante", { duration: 4000 });
     } finally { setProcessingId(null); }
   }
 
@@ -189,13 +180,14 @@ export default function SolicitacoesPage() {
 
   return (
     <div className="space-y-6 animate-in">
+      <AcessoCriado acesso={acesso} onClose={() => setAcesso(null)} />
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-purple-700 flex items-center justify-center text-lg">
           <Clock size={20} className="text-white" />
         </div>
         <div>
           <h1 className="text-2xl font-bold text-white">Solicitações</h1>
-          <p className="text-sm text-purple-400">Aprove ou recuse novos colaboradores</p>
+          <p className="text-sm text-purple-400">Aprove ou recuse novos militantes</p>
         </div>
       </div>
 
@@ -232,7 +224,7 @@ export default function SolicitacoesPage() {
                     </div>
                     <div className="flex items-center gap-1 mt-1">
                       <Mail size={12} className="text-white/30" />
-                      <span className="text-sm text-white/50">{s.email}</span>
+                      <span className="text-sm text-white/50 break-all">{acessoCurto(s.email)}</span>
                     </div>
                     {s.solicitadoPorNome && (
                       <p className="text-xs text-white/40 mt-1">
@@ -295,12 +287,12 @@ export default function SolicitacoesPage() {
             </div>
           ))}
           {solicitacoes.length === 0 && (
-            <EmptyState icon="✅" title="Nenhuma solicitação pendente" description="Todas as solicitações de colaboradores foram aprovadas ou recusadas" />
+            <EmptyState icon="✅" title="Nenhuma solicitação pendente" description="Todas as solicitações de militantes foram aprovadas ou recusadas" />
           )}
         </div>
       )}
 
-      <Modal open={!!recusaModal} onClose={() => setRecusaModal(null)} title="Recusar Colaborador">
+      <Modal open={!!recusaModal} onClose={() => setRecusaModal(null)} title="Recusar Militante">
         <div className="space-y-4">
           <p className="text-sm text-white/60">
             Recusar <span className="text-white font-medium">{recusaModal?.nome}</span>

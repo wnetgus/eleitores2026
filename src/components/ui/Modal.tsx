@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 type ModalSize = "sm" | "md" | "lg" | "xl";
@@ -29,18 +30,19 @@ export function Modal({ open, onClose, title, children, size = "md" }: ModalProp
 
   if (!open) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-70 flex items-center justify-center p-4">
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className={`relative w-full ${SIZE_CLASSES[size]} bg-gray-900 border border-white/10 rounded-2xl shadow-2xl animate-in zoom-in-95`}>
+      <div className={`relative w-full ${SIZE_CLASSES[size]} bg-gray-900 border border-white/10 rounded-2xl shadow-2xl max-h-[90dvh] overflow-y-auto animate-in zoom-in-95`}>
         <div className="flex items-center justify-between p-5 border-b border-white/10">
           <h2 className="text-lg font-semibold text-white">{title}</h2>
-          <button onClick={onClose} className="text-white/50 hover:text-white transition-colors">
+          <button aria-label="Fechar" onClick={onClose} className="w-11 h-11 -m-3 flex items-center justify-center text-white/50 hover:text-white transition-colors">
             <X size={20} />
           </button>
         </div>
         <div className="p-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -123,14 +123,11 @@ export async function verificarDocumentoDuplicado(documento: string, gabineteId?
 }
 
 export async function buscarCandidatos(gabineteId: string): Promise<Candidato[]> {
-  const q = query(
-    collection(db, colecoes.candidatos),
-    where("gabineteId", "==", gabineteId),
-    where("ativo", "==", true),
-    orderBy("nome", "asc")
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Candidato));
+  const snap = await getDocs(query(collection(db, colecoes.candidatos), where("gabineteId", "==", gabineteId)));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() } as Candidato))
+    .filter((c) => c.ativo !== false)
+    .sort((a, b) => a.nome.localeCompare(b.nome));
 }
 
 export async function cadastrarCandidato(data: Omit<Candidato, "id" | "criadoEm">) {
@@ -152,11 +149,23 @@ export async function importarCandidatos(gabineteId: string, lista: Omit<Candida
   return Promise.all(batch);
 }
 
+// Histórico de quem fez o quê. Completa a campanha a partir do perfil de quem agiu
+// e nunca derruba a ação principal: se o histórico falhar, o cadastro continua valendo.
 export async function registrarAtividade(data: Omit<Atividade, "id" | "criadoEm">) {
-  await addDoc(collection(db, colecoes.atividades), {
-    ...data,
-    criadoEm: serverTimestamp(),
-  });
+  try {
+    let campanhaId = data.campanhaId || data.gabineteId || "";
+    if (!campanhaId) {
+      const perfil = await getDoc(doc(db, colecoes.usuarios, data.usuarioId));
+      campanhaId = perfil.data()?.campanhaId || perfil.data()?.gabineteId || "";
+    }
+    addDoc(collection(db, colecoes.atividades), {
+      ...data,
+      ...(campanhaId ? { campanhaId, gabineteId: campanhaId } : {}),
+      criadoEm: serverTimestamp(),
+    }).catch((e) => console.error("Histórico não registrado:", e?.code || "erro"));
+  } catch (e) {
+    console.error("Histórico não registrado:", (e as { code?: string })?.code || "erro");
+  }
 }
 
 export async function buscarGabinetesFilhos(parentId: string): Promise<Gabinete[]> {

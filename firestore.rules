@@ -12,8 +12,43 @@ service cloud.firestore {
         : {};
     }
 
+    function meuCargo() {
+      return me().get("role", "");
+    }
+
+    // Conta desativada perde o acesso na hora, inclusive de administrador
     function isAdmin() {
-      return me().get("role", "") in ["super_admin", "admin_master"];
+      return isAtivo() && meuCargo() in ["super_admin", "admin_master"];
+    }
+
+    // Quem está no topo da campanha: vê tudo, não opera o cadastro
+    function isCabeca() {
+      return isAtivo() && hasCampanha() && meuCargo() in ["politico", "prefeito", "vereador"];
+    }
+
+    function isExecutivo() {
+      return isAtivo() && hasCampanha() && meuCargo() == "assessor_executivo";
+    }
+
+    // Visão da campanha inteira
+    function isGestor() {
+      return isCabeca() || isExecutivo();
+    }
+
+    function isAssessorReg() {
+      return isAtivo() && hasCampanha() && meuCargo() == "assessor";
+    }
+
+    function isCoord() {
+      return isAtivo() && hasCampanha() && meuCargo() == "coordenador";
+    }
+
+    function daMinhaCampanha(d) {
+      return hasCampanha() && (d.get("campanhaId", "") == myCampanha() || d.get("gabineteId", "") == myCampanha());
+    }
+
+    function assessorDoCoordenador(coordId) {
+      return get(/databases/$(database)/documents/usuarios/$(coordId)).data.get("assessorId", "");
     }
 
     function myCampanha() {
@@ -28,12 +63,12 @@ service cloud.firestore {
 
     function camposProtegidosSelf() {
       return ["role", "campanhaId", "gabineteId", "assessorId",
-              "coordenadorId", "criadoPor", "criadoEm"].toSet();
+              "coordenadorId", "criadoPor", "criadoEm", "ativo", "status", "email"].toSet();
     }
 
     function camposProtegidosAssessor() {
       return ["role", "campanhaId", "gabineteId", "coordenadorId", "assessorId",
-              "nome", "email", "telefone", "criadoPor", "criadoEm"].toSet();
+              "email", "criadoPor", "criadoEm"].toSet();
     }
 
     function isAtivo() {
@@ -49,152 +84,134 @@ service cloud.firestore {
 
     // ─── campanhas ────────────────────────────────────────────────────────────
     match /campanhas/{id} {
-      allow read: if isAuth() && (
+      allow read: if isAuth() && isAtivo() && (
         isAdmin() ||
-        resource.id == myCampanha() ||
-        resource.data.get("parentGabineteId", "") == myCampanha()
+        (hasCampanha() && (id == myCampanha() ||
+          resource.data.get("parentGabineteId", "") == myCampanha()))
       );
       allow write: if isAuth() && isAdmin();
     }
 
     // ─── usuarios ─────────────────────────────────────────────────────────────
+    // Cada nível enxerga a si mesmo, a própria equipe (para baixo) e o superior direto.
     match /usuarios/{uid} {
-      // get individual: restrito à própria campanha ou hierarquia direta
-      allow get: if isAuth() && (
+      allow read: if isAuth() && (
         request.auth.uid == uid ||
         isAdmin() ||
-        resource.data.get("campanhaId", "") == myCampanha() ||
-        resource.data.get("gabineteId", "") == myCampanha() ||
-        resource.data.get("assessorId", "") == request.auth.uid ||
-        resource.data.get("coordenadorId", "") == request.auth.uid
+        (isGestor() && daMinhaCampanha(resource.data)) ||
+        (isAssessorReg() && resource.data.get("assessorId", "") == request.auth.uid) ||
+        (isCoord() && resource.data.get("coordenadorId", "") == request.auth.uid)
       );
-      allow list: if isAuth() && (
-        isAdmin() ||
-        (hasCampanha() && resource.data.get("campanhaId", "") == myCampanha()) ||
-        (hasCampanha() && resource.data.get("gabineteId", "") == myCampanha()) ||
-        resource.data.get("assessorId", "") == request.auth.uid ||
-        resource.data.get("coordenadorId", "") == request.auth.uid
+      // Superior direto: só abrindo a ficha dele, nunca em lista
+      allow get: if isAuth() && isAtivo() && (
+        uid == me().get("coordenadorId", "") || uid == me().get("assessorId", "")
       );
+      // Contas com login são criadas no servidor (/api/admin/create-user).
+      // Aqui, só o pedido de novo militante feito pelo coordenador.
       allow create: if isAuth() && (
         isAdmin() ||
-        // coordenador solicita colaborador pendente (aprovado via assessor/solicitacoes)
-        (
-          me().get("role", "") == "coordenador" &&
+        (isCoord() &&
+          request.resource.data.get("role", "") == "colaborador" &&
           request.resource.data.get("status", "") == "pendente" &&
+          request.resource.data.get("ativo", true) == false &&
           request.resource.data.get("coordenadorId", "") == request.auth.uid &&
-          request.resource.data.get("campanhaId", "") == myCampanha()
-        )
-        // Criação de usuários Auth (assessor, coordenador, colaborador) ocorre server-side
-        // via /api/admin/create-user usando Admin SDK — sem regra de client necessária.
+          request.resource.data.get("assessorId", "") == me().get("assessorId", "") &&
+          request.resource.data.get("campanhaId", "") == myCampanha())
       );
       allow update: if isAuth() && isAtivo() && (
         (request.auth.uid == uid &&
          !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposProtegidosSelf())) ||
         isAdmin() ||
-        // assessor/AE só pode gerir coordenadores e colaboradores — nunca pares ou superiores
-        (me().get("role", "") in ["assessor_executivo", "assessor"] &&
-         resource.data.get("role", "") in ["coordenador", "colaborador"] && (
-          resource.data.get("campanhaId", "") == myCampanha() ||
-          resource.data.get("gabineteId", "") == myCampanha()
-        ) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposProtegidosAssessor())) ||
-        // coordenador corrigindo e reenviando própria solicitação recusada
-        (
-          me().get("role", "") == "coordenador" &&
+        (isGestor() && daMinhaCampanha(resource.data) &&
+         resource.data.get("role", "") in ["assessor", "coordenador", "colaborador"] &&
+         !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposProtegidosAssessor())) ||
+        (isAssessorReg() && resource.data.get("assessorId", "") == request.auth.uid &&
+         resource.data.get("role", "") in ["coordenador", "colaborador"] &&
+         !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposProtegidosAssessor())) ||
+        // coordenador corrige e reenvia o próprio pedido recusado
+        (isCoord() &&
+          resource.data.get("role", "") == "colaborador" &&
           resource.data.get("status", "") == "recusado" &&
           resource.data.get("coordenadorId", "") == request.auth.uid &&
           request.resource.data.get("status", "") == "pendente" &&
-          request.resource.data.get("coordenadorId", "") == request.auth.uid &&
-          request.resource.data.get("campanhaId", "") == myCampanha()
-        )
+          request.resource.data.get("ativo", true) == false &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(
+            ["role", "campanhaId", "gabineteId", "coordenadorId", "assessorId", "criadoPor", "criadoEm"].toSet()))
       );
+      // Exclusão de contas passa pelo servidor (/api/auth/delete). Aqui, só pedidos sem login.
       allow delete: if isAuth() && (
         isAdmin() ||
-        // assessor_executivo: exclui assessores, coordenadores e colaboradores da própria campanha
-        (
-          me().get("role", "") == "assessor_executivo" &&
-          resource.data.get("role", "") in ["assessor", "coordenador", "colaborador"] &&
-          hasCampanha() &&
-          (
-            resource.data.get("campanhaId", "") == myCampanha() ||
-            resource.data.get("gabineteId", "") == myCampanha()
-          )
-        ) ||
-        // assessor: exclui coordenadores e colaboradores da própria campanha
-        (
-          me().get("role", "") == "assessor" &&
-          resource.data.get("role", "") in ["coordenador", "colaborador"] &&
-          (
-            resource.data.get("campanhaId", "") == myCampanha() ||
-            resource.data.get("gabineteId", "") == myCampanha()
-          )
-        ) ||
-        // coordenador: exclui colaboradores que gerencia
-        (
-          me().get("role", "") == "coordenador" &&
-          resource.data.get("role", "") == "colaborador" &&
-          resource.data.get("coordenadorId", "") == request.auth.uid &&
-          resource.data.get("campanhaId", "") == myCampanha()
-        )
+        (resource.data.get("status", "") in ["pendente", "aprovado", "recusado"] && (
+          (isGestor() && daMinhaCampanha(resource.data)) ||
+          (isAssessorReg() && resource.data.get("assessorId", "") == request.auth.uid) ||
+          (isCoord() && resource.data.get("coordenadorId", "") == request.auth.uid)
+        ))
       );
     }
 
     // ─── eleitores (joia da coroa) ─────────────────────────────────────────────
     match /eleitores/{id} {
-      allow read: if isAuth() && (
+      function vinculoCorreto(d) {
+        return
+          (meuCargo() == "colaborador" &&
+            d.get("coordenadorId", "") == me().get("coordenadorId", "") &&
+            (d.get("assessorId", "") == me().get("assessorId", "") ||
+             d.get("assessorId", "") == assessorDoCoordenador(d.get("coordenadorId", "")))) ||
+          (isCoord() &&
+            d.get("coordenadorId", "") == request.auth.uid &&
+            d.get("assessorId", "") == me().get("assessorId", "")) ||
+          (isAssessorReg() &&
+            d.get("assessorId", "") == request.auth.uid && d.get("coordenadorId", "") == "") ||
+          (isExecutivo() &&
+            d.get("assessorId", "") == "" && d.get("coordenadorId", "") == "");
+      }
+      allow read: if isAuth() && isAtivo() && (
         isAdmin() ||
-        // Executivo e Político: leem toda a campanha (requer campanha válida)
-        (me().get("role", "") in ["politico", "assessor_executivo", "prefeito", "vereador"] &&
-         hasCampanha() && resource.data.get("campanhaId", "") == myCampanha()) ||
-        // Assessor: lê pelo assessorId (vínculo direto) OU pela campanha (fallback para dados sem assessorId)
-        (me().get("role", "") == "assessor" &&
-         hasCampanha() && resource.data.get("campanhaId", "") == myCampanha()) ||
-        // Coordenador e colaborador: vínculo direto pelo ID
-        resource.data.get("colaboradorId", "") == request.auth.uid ||
-        resource.data.get("coordenadorId", "") == request.auth.uid
+        (isGestor() && resource.data.get("campanhaId", "") == myCampanha()) ||
+        (isAssessorReg() && resource.data.get("assessorId", "") == request.auth.uid) ||
+        (isCoord() && resource.data.get("coordenadorId", "") == request.auth.uid) ||
+        resource.data.get("colaboradorId", "") == request.auth.uid
       );
+      // Quem cadastra assina o cadastro: ninguém registra em nome de outra pessoa
       allow create: if isAuth() && (
         isAdmin() ||
-        // colaborador cadastra para si mesmo
-        (request.resource.data.get("campanhaId", "") == myCampanha() &&
-         request.resource.data.get("colaboradorId", "") == request.auth.uid) ||
-        // coordenador cadastra vinculando a colaborador da sua equipe
-        (me().get("role", "") == "coordenador" &&
+        (isAtivo() && hasCampanha() &&
          request.resource.data.get("campanhaId", "") == myCampanha() &&
-         request.resource.data.get("coordenadorId", "") == request.auth.uid &&
-         request.resource.data.get("colaboradorId", "") != "") ||
-        // assessor cadastra vinculando a colaborador da campanha
-        (me().get("role", "") == "assessor" &&
-         request.resource.data.get("campanhaId", "") == myCampanha() &&
-         request.resource.data.get("colaboradorId", "") != "")
+         request.resource.data.get("colaboradorId", "") == request.auth.uid &&
+         request.resource.data.get("consentimentoLGPD", false) == true &&
+         vinculoCorreto(request.resource.data))
       );
       allow update: if isAuth() && isAtivo() && (
         isAdmin() ||
         (resource.data.get("campanhaId", "") == myCampanha() &&
-         // Campos de vínculo territorial são imutáveis após criação
          !request.resource.data.diff(resource.data).affectedKeys().hasAny(
            ["campanhaId", "colaboradorId", "coordenadorId", "assessorId", "criadoPor", "criadoEm"].toSet()
          ) && (
-          me().get("role", "") in ["politico", "assessor_executivo", "prefeito", "vereador", "assessor"] ||
-          resource.data.get("colaboradorId", "") == request.auth.uid ||
-          resource.data.get("coordenadorId", "") == request.auth.uid
+          isExecutivo() ||
+          (isAssessorReg() && resource.data.get("assessorId", "") == request.auth.uid) ||
+          (isCoord() && resource.data.get("coordenadorId", "") == request.auth.uid) ||
+          resource.data.get("colaboradorId", "") == request.auth.uid
         ))
       );
-      allow delete: if isAuth() && isAdmin();
+      allow delete: if isAuth() && (
+        isAdmin() ||
+        (isExecutivo() && resource.data.get("campanhaId", "") == myCampanha()) ||
+        (isAssessorReg() && resource.data.get("assessorId", "") == request.auth.uid)
+      );
     }
 
     // ─── metas ────────────────────────────────────────────────────────────────
     match /metas/{id} {
-      allow read: if isAuth() && (
+      allow read: if isAuth() && isAtivo() && (
         isAdmin() ||
         resource.data.get("gabineteId", "") == myCampanha() ||
         resource.data.get("campanhaId", "") == myCampanha() ||
         resource.data.get("colaboradorId", "") == request.auth.uid ||
         resource.data.get("coordenadorId", "") == request.auth.uid
       );
-      allow create, update: if isAuth() && (
+      allow create, update: if isAuth() && isAtivo() && (
         isAdmin() ||
-        (me().get("role", "") in ["assessor_executivo", "assessor", "coordenador"] && (
+        ((isExecutivo() || isAssessorReg() || isCoord()) && (
           request.resource.data.get("gabineteId", "") == myCampanha() ||
           request.resource.data.get("campanhaId", "") == myCampanha()
         ))
@@ -204,14 +221,14 @@ service cloud.firestore {
 
     // ─── candidatos ───────────────────────────────────────────────────────────
     match /candidatos/{id} {
-      allow read: if isAuth() && (
+      allow read: if isAuth() && isAtivo() && (
         isAdmin() ||
         resource.data.get("gabineteId", "") == myCampanha() ||
         resource.data.get("campanhaId", "") == myCampanha()
       );
-      allow create, update: if isAuth() && (
+      allow create, update: if isAuth() && isAtivo() && (
         isAdmin() ||
-        (me().get("role", "") in ["politico", "assessor_executivo", "prefeito", "vereador", "assessor"] &&
+        ((isGestor() || isAssessorReg()) &&
          request.resource.data.get("gabineteId", "") == myCampanha())
       );
       allow delete: if isAuth() && isAdmin();
@@ -219,14 +236,15 @@ service cloud.firestore {
 
     // ─── missoes ──────────────────────────────────────────────────────────────
     match /missoes/{id} {
-      allow read: if isAuth() && (
+      allow read: if isAuth() && isAtivo() && (
         isAdmin() ||
-        resource.data.get("campanhaId", "") == myCampanha()
+        (isGestor() && resource.data.get("campanhaId", "") == myCampanha()) ||
+        resource.data.get("responsavelId", "") == request.auth.uid
       );
-      allow create: if isAuth() && (
+      allow create: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          me().get("role", "") in ["politico", "assessor_executivo"] &&
+          isGestor() &&
           request.resource.data.get("campanhaId", "") == myCampanha() &&
           request.resource.data.get("campanhaId", "") != ""
         )
@@ -234,7 +252,7 @@ service cloud.firestore {
       allow update: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          me().get("role", "") in ["politico", "assessor_executivo"] &&
+          isGestor() &&
           resource.data.get("campanhaId", "") == myCampanha() &&
           // Campos de autoria e campanha são imutáveis
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(
@@ -242,7 +260,7 @@ service cloud.firestore {
           )
         ) ||
         (
-          me().get("role", "") == "assessor" &&
+          isAssessorReg() &&
           resource.data.get("campanhaId", "") == myCampanha() &&
           resource.data.get("responsavelId", "") == request.auth.uid &&
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(
@@ -256,7 +274,7 @@ service cloud.firestore {
     // ─── determinacoes (Central de Comando Político — Sprint 20) ─────────────
     match /determinacoes/{id} {
       // Deputado lê as suas; AE lê as destinadas a ele
-      allow read: if isAuth() && (
+      allow read: if isAuth() && isAtivo() && (
         isAdmin() ||
         (resource.data.get("campanhaId", "") == myCampanha() && (
           resource.data.get("criadoPorId", "")   == request.auth.uid ||
@@ -264,20 +282,21 @@ service cloud.firestore {
         ))
       );
       // Apenas o político (deputado) cria
-      allow create: if isAuth() && (
+      allow create: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          me().get("role", "") == "politico" &&
+          isCabeca() &&
           hasCampanha() &&
           request.resource.data.get("campanhaId", "") == myCampanha() &&
-          request.resource.data.get("criadoPorId", "") == request.auth.uid
+          request.resource.data.get("criadoPorId", "") == request.auth.uid &&
+          recipientInCampanha(request.resource.data.destinatarioId)
         )
       );
       // AE atualiza apenas campos de execução — assunto/prazo/autoria/destinatário são imutáveis
       allow update: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          me().get("role", "") == "assessor_executivo" &&
+          (isExecutivo() || isAssessorReg()) &&
           resource.data.get("campanhaId", "") == myCampanha() &&
           resource.data.get("destinatarioId", "") == request.auth.uid &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(
@@ -288,7 +307,7 @@ service cloud.firestore {
         ) ||
         // Político pode vincular missão criada a partir da determinação
         (
-          me().get("role", "") == "politico" &&
+          isCabeca() &&
           resource.data.get("campanhaId", "") == myCampanha() &&
           resource.data.get("criadoPorId", "") == request.auth.uid &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(
@@ -301,23 +320,23 @@ service cloud.firestore {
 
     // ─── assessorias ──────────────────────────────────────────────────────────
     match /assessorias/{id} {
-      allow read: if isAuth() && (
+      allow read: if isAuth() && isAtivo() && (
         isAdmin() ||
-        resource.data.get("campanhaId", "") == myCampanha()
+        ((isGestor() || isAssessorReg()) && resource.data.get("campanhaId", "") == myCampanha())
       );
-      allow create: if isAuth() && (
+      allow create: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          me().get("role", "") in ["politico", "assessor_executivo", "prefeito", "vereador", "assessor"] &&
+          (isGestor() || isAssessorReg()) &&
           request.resource.data.get("campanhaId", "") == myCampanha() &&
           request.resource.data.get("campanhaId", "") != "" &&
           request.resource.data.get("criadoPor", "") == request.auth.uid
         )
       );
-      allow update: if isAuth() && (
+      allow update: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          me().get("role", "") in ["politico", "assessor_executivo", "prefeito", "vereador", "assessor"] &&
+          (isGestor() || isAssessorReg()) &&
           resource.data.get("campanhaId", "") == myCampanha()
         )
       );
@@ -326,23 +345,23 @@ service cloud.firestore {
 
     // ─── coordenacoes ─────────────────────────────────────────────────────────
     match /coordenacoes/{id} {
-      allow read: if isAuth() && (
+      allow read: if isAuth() && isAtivo() && (
         isAdmin() ||
-        resource.data.get("campanhaId", "") == myCampanha()
+        ((isGestor() || isAssessorReg()) && resource.data.get("campanhaId", "") == myCampanha())
       );
-      allow create: if isAuth() && (
+      allow create: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          me().get("role", "") in ["politico", "assessor_executivo", "prefeito", "vereador", "assessor"] &&
+          (isGestor() || isAssessorReg()) &&
           request.resource.data.get("campanhaId", "") == myCampanha() &&
           request.resource.data.get("campanhaId", "") != "" &&
           request.resource.data.get("criadoPor", "") == request.auth.uid
         )
       );
-      allow update: if isAuth() && (
+      allow update: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          me().get("role", "") in ["politico", "assessor_executivo", "prefeito", "vereador", "assessor"] &&
+          (isGestor() || isAssessorReg()) &&
           resource.data.get("campanhaId", "") == myCampanha()
         )
       );
@@ -351,22 +370,22 @@ service cloud.firestore {
 
     // ─── memoriaMandato ───────────────────────────────────────────────────────
     match /memoriaMandato/{id} {
-      allow read: if isAuth() && (
+      allow read: if isAuth() && isAtivo() && (
         isAdmin() ||
-        resource.data.get("campanhaId", "") == myCampanha()
+        ((isGestor() || isAssessorReg()) && resource.data.get("campanhaId", "") == myCampanha())
       );
-      allow create: if isAuth() && (
+      allow create: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          me().get("role", "") in ["politico", "assessor_executivo", "prefeito", "vereador", "assessor"] &&
+          (isGestor() || isAssessorReg()) &&
           request.resource.data.get("campanhaId", "") == myCampanha() &&
           request.resource.data.get("campanhaId", "") != ""
         )
       );
-      allow update: if isAuth() && (
+      allow update: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          me().get("role", "") in ["politico", "assessor_executivo", "prefeito", "vereador", "assessor"] &&
+          (isGestor() || isAssessorReg()) &&
           resource.data.get("campanhaId", "") == myCampanha() &&
           request.resource.data.get("campanhaId", "") == resource.data.get("campanhaId", "")
         )
@@ -376,15 +395,13 @@ service cloud.firestore {
 
     // ─── atividades (log de auditoria) ────────────────────────────────────────
     match /atividades/{id} {
+      // O histórico cita nomes: só a direção da campanha lê
       allow read: if isAuth() && (
-        isAdmin() ||
-        resource.data.get("gabineteId", "") == myCampanha() ||
-        resource.data.get("campanhaId", "") == myCampanha()
+        isAdmin() || (isGestor() && daMinhaCampanha(resource.data))
       );
-      allow create: if isAuth() && (
-        request.resource.data.get("campanhaId", "") == myCampanha() ||
-        request.resource.data.get("gabineteId", "") == myCampanha()
-      );
+      allow create: if isAuth() && isAtivo() &&
+        request.resource.data.get("usuarioId", "") == request.auth.uid &&
+        (isAdmin() || daMinhaCampanha(request.resource.data));
       allow update, delete: if isAuth() && isAdmin();
     }
 
@@ -414,23 +431,23 @@ service cloud.firestore {
 
     // Solicitações de exclusão LGPD (Art. 18 — direito ao esquecimento)
     match /_solicitacoes_lgpd/{id} {
-      allow create: if isAuth() && (
+      allow create: if isAuth() && isAtivo() && (
         isAdmin() ||
         (hasCampanha() && request.resource.data.get("campanhaId", "") == myCampanha())
       );
-      allow read: if isAuth() && (
+      allow read: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          me().get("role", "") == "assessor_executivo" &&
+          isGestor() &&
           hasCampanha() &&
           resource.data.get("campanhaId", "") == myCampanha()
         )
       );
       // Processamento LGPD: admin ou assessor_executivo da própria campanha
-      allow update: if isAuth() && (
+      allow update: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          me().get("role", "") == "assessor_executivo" &&
+          isGestor() &&
           hasCampanha() &&
           resource.data.get("campanhaId", "") == myCampanha()
         )
@@ -438,7 +455,7 @@ service cloud.firestore {
       allow delete: if isAuth() && (
         isAdmin() ||
         (
-          me().get("role", "") == "assessor_executivo" &&
+          isGestor() &&
           hasCampanha() &&
           resource.data.get("campanhaId", "") == myCampanha()
         )

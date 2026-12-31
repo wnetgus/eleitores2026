@@ -13,14 +13,14 @@ const roles = [
   },
   {
     papel: "Assessor", icon: "🏛️", cor: "from-purple-500 to-purple-700", destaque: "Gestão",
-    items: ["Supervisão de coordenadores", "Aprovação de colaboradores", "Metas e produtividade"],
+    items: ["Supervisão de coordenadores", "Aprovação de militantes", "Metas e produtividade"],
   },
   {
     papel: "Coordenador", icon: "🎯", cor: "from-blue-500 to-blue-700", destaque: "Supervisão",
-    items: ["Gestão de equipe local", "Acompanhamento de metas", "Produtividade dos colaboradores"],
+    items: ["Gestão de equipe local", "Acompanhamento de metas", "Produtividade dos militantes"],
   },
   {
-    papel: "Colaborador", icon: "⚡", cor: "from-emerald-500 to-emerald-700", destaque: "Operação",
+    papel: "Militante", icon: "⚡", cor: "from-emerald-500 to-emerald-700", destaque: "Operação",
     items: ["Cadastro rápido de eleitores", "Meta pessoal", "Operação de campo mobile"],
   },
 ];
@@ -31,13 +31,13 @@ const diferenciais = [
   { icon: FileSpreadsheet, titulo: "Relatórios Executivos", desc: "PDF premium de 1 página com identidade visual do partido" },
   { icon: Target, titulo: "Hierarquia Política", desc: "8 níveis hierárquicos com permissões e escopo bem definidos" },
   { icon: TrendingUp, titulo: "Metas e Produtividade", desc: "Acompanhamento de metas individuais e desempenho da equipe" },
-  { icon: Users, titulo: "Operação Centralizada", desc: "Cadastro, aprovação e gestão de colaboradores em fluxo contínuo" },
+  { icon: Users, titulo: "Operação Centralizada", desc: "Cadastro, aprovação e gestão de militantes em fluxo contínuo" },
 ];
 
 const passos = [
   { num: "01", titulo: "Crie o Gabinete", desc: "Cadastre o político e o assessor principal. A estrutura nasce pronta para operar." },
-  { num: "02", titulo: "Monte a Equipe", desc: "Assessores aprovam coordenadores e colaboradores. Cada nível com seu escopo." },
-  { num: "03", titulo: "Opere em Campo", desc: "Colaboradores cadastram eleitores. Coordenadores acompanham em tempo real." },
+  { num: "02", titulo: "Monte a Equipe", desc: "Assessores aprovam coordenadores e militantes. Cada nível com seu escopo." },
+  { num: "03", titulo: "Opere em Campo", desc: "Militantes cadastram eleitores. Coordenadores acompanham em tempo real." },
   { num: "04", titulo: "Acompanhe a Estratégia", desc: "Deputados e assessores acompanham crescimento, coalizão e relatórios executivos." },
 ];
 
@@ -183,7 +183,7 @@ export default function LandingPage() {
                 <span className="text-[10px] text-white/20">Preview</span>
               </div>
               <div className="space-y-2 mb-4">
-                {["🔴 1 gabinete inativo — precisa de atenção", "🟡 3 solicitações de colaboradores pendentes", "🔵 2 coordenadores sem equipe vinculada"].map((a, i) => (
+                {["🔴 1 gabinete inativo — precisa de atenção", "🟡 3 solicitações de militantes pendentes", "🔵 2 coordenadores sem equipe vinculada"].map((a, i) => (
                   <div key={i} className={`p-2 rounded-lg text-xs ${i === 0 ? "bg-red-500/10 border border-red-500/20 text-red-300" : i === 1 ? "bg-amber-500/10 border border-amber-500/20 text-amber-300" : "bg-blue-500/10 border border-blue-500/20 text-blue-300"}`}>
                     {a}
                   </div>
@@ -345,7 +345,7 @@ export default function LandingPage() {
             {[
               { icon: "🏛️", nome: "Assessor", cor: "from-purple-500 to-purple-700", items: ["Equipe", "Metas", "Aprovações"], badge: "Gestão" },
               { icon: "🎯", nome: "Coordenador", cor: "from-blue-500 to-blue-700", items: ["Supervisão", "Produtividade", "Time"], badge: "Supervisão" },
-              { icon: "⚡", nome: "Colaborador", cor: "from-emerald-500 to-emerald-700", items: ["Cadastro", "Meta", "Campo"], badge: "Operação" },
+              { icon: "⚡", nome: "Militante", cor: "from-emerald-500 to-emerald-700", items: ["Cadastro", "Meta", "Campo"], badge: "Operação" },
             ].map((role, i) => (
               <div key={i} className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.06] text-center hover:border-white/[0.12] transition-all group">
                 <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${role.cor} flex items-center justify-center text-xl mx-auto mb-3`}>
@@ -529,10 +529,10 @@ export default function LandingPage() {
               </div>
               <h2 className="text-3xl md:text-4xl font-bold text-white mb-6">Relatórios Executivos</h2>
               <p className="text-white/50 text-lg leading-relaxed mb-6">
-                PDF de 1 página com a identidade visual do partido, indicadores estratégicos, penetração por cidade e ranking de colaboradores. Pronto para apresentar.
+                PDF de 1 página com a identidade visual do partido, indicadores estratégicos, penetração por cidade e ranking de militantes. Pronto para apresentar.
               </p>
               <ul className="space-y-3">
-                {["Identidade visual do partido", "Indicadores de crescimento", "Penetração territorial", "Top colaboradores"].map((item, i) => (
+                {["Identidade visual do partido", "Indicadores de crescimento", "Penetração territorial", "Top militantes"].map((item, i) => (
                   <li key={i} className="flex items-center gap-3 text-sm text-white/60">
                     <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                     {item}
@@ -552,7 +552,7 @@ export default function LandingPage() {
               <Smartphone size={12} /> Mobile
             </div>
             <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">Operação em Campo</h2>
-            <p className="text-white/50 max-w-xl mx-auto">Colaboradores e coordenadores cadastram e acompanham tudo pelo celular.</p>
+            <p className="text-white/50 max-w-xl mx-auto">Militantes e coordenadores cadastram e acompanham tudo pelo celular.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
             {[

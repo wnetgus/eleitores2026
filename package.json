@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "teste": "node scripts/teste/iniciar.mjs",
+    "teste:regras": "node scripts/teste/regras.mjs",
     "dev:https": "next dev --experimental-https",
     "build": "next build",
     "start": "next start",

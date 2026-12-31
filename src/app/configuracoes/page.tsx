@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { collection, getDocs, query, orderBy, where, doc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
-import { createAuthUser, db } from "@/lib/firebase";
+import { collection, getDocs, query, orderBy, limit, doc, updateDoc, writeBatch } from "firebase/firestore";
+import { auth, createAuthUser, db, excluirUsuario } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { AppUser, UserRole, Atividade, Gabinete } from "@/types";
-import { isSuperOrMaster, isAssessor } from "@/lib/permissions";
+import { isSuperOrMaster, isSuperAdmin } from "@/lib/permissions";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -15,13 +15,13 @@ import { Badge } from "@/components/ui/Badge";
 import { Shield, UserPlus, Activity, Trash2, AlertTriangle } from "lucide-react";
 import toast from "react-hot-toast";
 import { formatDate } from "@/lib/utils";
-import { buscarAtividades, registrarAtividade, getGabinetes } from "@/lib/firestore";
+import { registrarAtividade, getGabinetes } from "@/lib/firestore";
 
 const roleOptions = [
   { value: "admin_master", label: "Admin Master" },
   { value: "assessor", label: "Assessor Parlamentar" },
   { value: "coordenador", label: "Coordenador" },
-  { value: "colaborador", label: "Colaborador" },
+  { value: "colaborador", label: "Militante" },
 ];
 
 export default function ConfiguracoesPage() {
@@ -36,24 +36,22 @@ export default function ConfiguracoesPage() {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetStep, setResetStep] = useState(0);
   const [resetCounts, setResetCounts] = useState<{ eleitores: number; usuarios: number; gabinetes: number } | null>(null);
+  const [baixando, setBaixando] = useState(false);
+  const [confirmacao, setConfirmacao] = useState("");
   const [loadingCounts, setLoadingCounts] = useState(false);
 
   useEffect(() => {
-    if (userData && !isSuperOrMaster(userData) && !isAssessor(userData)) { router.push("/dashboard"); return; }
+    if (userData && !isSuperOrMaster(userData)) { router.push("/dashboard"); return; }
     loadData();
   }, [userData]);
 
   async function loadData() {
     try {
-      const gabId = userData?.campanhaId || userData?.gabineteId;
       const constraints: any[] = [orderBy("criadoEm", "desc")];
-      if (isAssessor(userData) && gabId) constraints.unshift(where("campanhaId", "==", gabId));
       const q = query(collection(db, "usuarios"), ...constraints);
       const snap = await getDocs(q);
       setUsuarios(snap.docs.map((d) => ({ uid: d.id, ...d.data() } as AppUser)));
-      const atvs = isAssessor(userData)
-        ? gabId ? await buscarAtividades(30, gabId) : []
-        : await buscarAtividades(30);
+      const atvs = (await getDocs(query(collection(db, "atividades"), orderBy("criadoEm", "desc"), limit(30)))).docs.map((d) => ({ id: d.id, ...d.data() }) as Atividade);
       setAtividades(atvs);
       const gabs = isSuperOrMaster(userData) ? await getGabinetes() : [];
       setGabinetes(gabs.filter((g) => g.ativo));
@@ -101,54 +99,51 @@ export default function ConfiguracoesPage() {
     setShowResetConfirm(true);
   }
 
+  async function baixarBackup() {
+    setBaixando(true);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch("/api/admin/backup", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `backup-eleitores-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Cópia de segurança baixada");
+    } catch (e) { toast.error((e as Error).message || "Não foi possível baixar"); } finally { setBaixando(false); }
+  }
+
   async function handleReset() {
-    if (!isSuperOrMaster(userData)) return;
+    if (!isSuperAdmin(userData) || confirmacao !== "APAGAR") return;
     setReseting(true);
     try {
-      // Excluir todos os eleitores
-      const eSnap = await getDocs(collection(db, "eleitores"));
-      for (const d of eSnap.docs) {
-        await deleteDoc(doc(db, "eleitores", d.id));
-      }
+      const limpar = async (colecao: string) => {
+        const docs = (await getDocs(collection(db, colecao))).docs;
+        for (let i = 0; i < docs.length; i += 400) {
+          const lote = writeBatch(db);
+          docs.slice(i, i + 400).forEach((d) => lote.delete(d.ref));
+          await lote.commit();
+        }
+      };
+      for (const c of ["eleitores", "candidatos", "atividades", "metas", "missoes", "determinacoes", "memoriaMandato", "assessorias", "coordenacoes", "_solicitacoes_lgpd"]) await limpar(c);
 
-      // Excluir todos os candidatos
-      const candSnap = await getDocs(collection(db, "candidatos"));
-      for (const d of candSnap.docs) {
-        await deleteDoc(doc(db, "candidatos", d.id));
-      }
-
-      // Excluir todas as atividades
-      const aSnap = await getDocs(collection(db, "atividades"));
-      for (const d of aSnap.docs) {
-        await deleteDoc(doc(db, "atividades", d.id));
-      }
-
-      // Excluir todas as metas
-      const mSnap = await getDocs(collection(db, "metas"));
-      for (const d of mSnap.docs) {
-        await deleteDoc(doc(db, "metas", d.id));
-      }
-
-      // Excluir usuários que não são super_admin nem admin_master
-      const userSnap = await getDocs(collection(db, "usuarios"));
-      for (const d of userSnap.docs) {
-        const data = d.data();
-        if (data.role !== "super_admin" && data.role !== "admin_master") {
-          await deleteDoc(doc(db, "usuarios", d.id));
+      // De baixo para cima, removendo também o login de cada pessoa
+      const pessoas = (await getDocs(collection(db, "usuarios"))).docs.map((d) => ({ uid: d.id, ...d.data() }) as AppUser);
+      let falhas = 0;
+      for (const nivel of [["colaborador"], ["coordenador"], ["assessor"], ["assessor_executivo", "politico", "prefeito", "vereador"]]) {
+        const grupo = pessoas.filter((u) => nivel.includes(u.role));
+        for (let i = 0; i < grupo.length; i += 10) {
+          const r = await Promise.allSettled(grupo.slice(i, i + 10).map((u) => excluirUsuario(u.uid)));
+          falhas += r.filter((x) => x.status === "rejected").length;
         }
       }
-
-      // Excluir gabinetes
-      const gabSnap = await getDocs(collection(db, "campanhas"));
-      for (const d of gabSnap.docs) {
-        await deleteDoc(doc(db, "campanhas", d.id));
-      }
-
-      toast.success("Plataforma resetada! Recarregando...");
-      setShowResetConfirm(false);
-      setResetStep(0);
+      if (falhas) { toast.error(`${falhas} conta(s) não foram apagadas. Tente de novo.`, { duration: 8000 }); return; }
+      await limpar("campanhas");
+      toast.success("Dados apagados. Recarregando...");
       setTimeout(() => window.location.reload(), 1500);
-    } catch (e) { toast.error("Erro ao resetar plataforma", { duration: 4000 }); } finally { setReseting(false); }
+    } catch { toast.error("A limpeza parou no meio. Tente de novo.", { duration: 6000 }); } finally { setReseting(false); }
   }
 
   return (
@@ -196,27 +191,35 @@ export default function ConfiguracoesPage() {
         </div>
       </GlassCard>
 
-      {isSuperOrMaster(userData) && (
+      {isSuperAdmin(userData) && (
+        <GlassCard className="p-5">
+          <h3 className="text-white font-semibold">Cópia de segurança</h3>
+          <p className="text-sm text-white/60 mt-1 mb-4">Baixa um arquivo com todos os dados. Contém informações pessoais: guarde em local seguro. Recomendado toda semana.</p>
+          <Button onClick={baixarBackup} loading={baixando}>Baixar agora</Button>
+        </GlassCard>
+      )}
+
+      {isSuperAdmin(userData) && (
         <GlassCard className="p-5 border-red-500/20">
           <div className="flex items-center gap-2 mb-4">
             <AlertTriangle size={18} className="text-red-400" />
-            <h3 className="text-white font-semibold">Zona de Perigo</h3>
+            <h3 className="text-white font-semibold">Apagar tudo</h3>
           </div>
           <p className="text-sm text-white/50 mb-4">
-            Esta ação desativa todos os dados de teste da plataforma: eleitores, candidatos, atividades, metas, colaboradores, coordenadores e gabinetes.
+            Apaga para sempre todos os gabinetes, eleitores, equipes e logins, de teste ou não. Baixe a cópia de segurança antes.
             <br />
-            <span className="text-red-400 font-medium">Os usuários Admin Master e Super Admin não são afetados.</span>
+            <span className="text-red-400 font-medium">Só ficam as contas de administrador.</span>
           </p>
 
           {!showResetConfirm ? (
             <Button variant="danger" onClick={buscarContagensReset} loading={reseting || loadingCounts}>
-              <Trash2 size={16} /> {loadingCounts ? "Calculando..." : "Resetar Dados de Teste"}
+              <Trash2 size={16} /> {loadingCounts ? "Calculando..." : "Apagar tudo"}
             </Button>
           ) : (
             <div className="space-y-3">
               <p className="text-sm text-amber-400 font-medium">
                 {resetStep === 0
-                  ? "Tem certeza? Todos os dados de teste serão desativados permanentemente."
+                  ? "Tem certeza? Tudo será apagado permanentemente."
                   : "Esta é a última confirmação. Esta ação não pode ser desfeita."}
               </p>
               {resetCounts && (
@@ -227,14 +230,15 @@ export default function ConfiguracoesPage() {
                   <p className="text-white/60">• {resetCounts.gabinetes.toLocaleString("pt-BR")} gabinetes</p>
                 </div>
               )}
+              {resetStep === 1 && <Input label="Digite APAGAR para confirmar" value={confirmacao} onChange={(e) => setConfirmacao(e.target.value)} />}
               <div className="flex items-center gap-3">
                 {resetStep === 0 ? (
                   <Button variant="danger" onClick={() => setResetStep(1)}>
-                    Sim, quero resetar
+                    Continuar
                   </Button>
                 ) : (
-                  <Button variant="danger" onClick={handleReset} loading={reseting}>
-                    {reseting ? "Resetando..." : "Sim, tenho certeza. Resetar tudo!"}
+                  <Button variant="danger" onClick={handleReset} loading={reseting} disabled={confirmacao !== "APAGAR"}>
+                    {reseting ? "Apagando..." : "Apagar tudo para sempre"}
                   </Button>
                 )}
                 <Button variant="ghost" onClick={() => { setShowResetConfirm(false); setResetStep(0); setResetCounts(null); }}>

@@ -58,7 +58,7 @@ export function exportExcelPremium(eleitores: Eleitor[], titulo: string, party?:
     [`RELATÓRIO EXECUTIVO — ${c.nome.toUpperCase()}`],
     [`${titulo}  •  ${new Date().toLocaleString("pt-BR")}`],
     [],
-    ["Nome", "Telefone", "Documento", "Estado", "Cidade", "Bairro", "Grau de Apoio", "Intenção de Voto", "Colaborador", "Data Cadastro"],
+    ["Nome", "Telefone", "Documento", "Estado", "Cidade", "Bairro", "Grau de Apoio", "Intenção de Voto", "Militante", "Data Cadastro"],
   ];
 
   const naoInfo = "Não informado";
@@ -876,7 +876,7 @@ export function exportExcelExecutivo(
   XLSX.utils.book_append_sheet(wb, wsResumo, "Resumo");
 
   // Aba 2 — Eleitores
-  const elHeader = ["Nome", "Telefone", "Estado", "Cidade", "Bairro", "Grau de Apoio", "Coordenador", "Colaborador", "Data Cadastro"];
+  const elHeader = ["Nome", "Telefone", "Estado", "Cidade", "Bairro", "Grau de Apoio", "Coordenador", "Militante", "Data Cadastro"];
   const elRows = eleitores.map((e) => [
     e.nomeCompleto, e.telefone || "-", e.estado, e.cidade, e.bairro || "-",
     e.grauApoio, e.coordenadorNome || "-", e.colaboradorNome, dataStr(e),

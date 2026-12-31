@@ -9,7 +9,7 @@ import { buscarAtividades, registrarAtividade } from "@/lib/firestore";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { formatDate } from "@/lib/utils";
+import { formatDate, parseDate } from "@/lib/utils";
 import { Activity, Shield, AlertTriangle, Trash2, CheckCircle, Clock } from "lucide-react";
 import { collection, getDocs, query, orderBy, where, doc, updateDoc, deleteDoc, serverTimestamp, limit } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -62,11 +62,14 @@ export default function LogsPage() {
     try {
       const campId = userData?.campanhaId || userData?.gabineteId;
       const [atv, lgpd, err] = await Promise.allSettled([
-        buscarAtividades(100, campId),
+        isAdmin
+          ? getDocs(query(collection(db, "atividades"), orderBy("criadoEm", "desc"), limit(100)))
+              .then((r) => r.docs.map((d) => ({ id: d.id, ...d.data() }) as Atividade))
+          : buscarAtividades(100, campId),
         isAdmin
           ? getDocs(query(collection(db, "_solicitacoes_lgpd"), orderBy("criadoEm", "desc"), limit(50)))
           : campId
-            ? getDocs(query(collection(db, "_solicitacoes_lgpd"), where("campanhaId", "==", campId), orderBy("criadoEm", "desc"), limit(50)))
+            ? getDocs(query(collection(db, "_solicitacoes_lgpd"), where("campanhaId", "==", campId)))
             : Promise.resolve({ docs: [] as any[] }),
         isAdmin
           ? getDocs(query(collection(db, "_erros"), orderBy("criadoEm", "desc"), limit(30)))
@@ -74,7 +77,8 @@ export default function LogsPage() {
       ]);
       if (atv.status === "fulfilled") setAtividades(atv.value);
       if (lgpd.status === "fulfilled" && "docs" in lgpd.value)
-        setSolicitacoes(lgpd.value.docs.map((d) => ({ id: d.id, ...d.data() } as SolicitacaoLGPD)));
+        setSolicitacoes(lgpd.value.docs.map((d) => ({ id: d.id, ...d.data() } as SolicitacaoLGPD))
+          .sort((a, b) => parseDate(b.criadoEm).getTime() - parseDate(a.criadoEm).getTime()));
       if (err.status === "fulfilled" && "docs" in err.value)
         setErros(err.value.docs.map((d) => ({ id: d.id, ...d.data() } as ErroLog)));
     } catch (e) { console.error(e); } finally { setLoading(false); }

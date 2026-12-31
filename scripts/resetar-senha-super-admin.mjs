@@ -32,12 +32,16 @@ const auth = getAuth();
 
 async function main() {
   const email = "wnetgus@gmail.com";
-  const novaSenha = "111111";
+  const novaSenha = process.argv[2];
+  if (!novaSenha || novaSenha.length < 10) {
+    console.error("Informe a nova senha (mínimo 10 caracteres): node scripts/resetar-senha-super-admin.mjs <senha>");
+    process.exit(1);
+  }
 
   try {
     const user = await auth.getUserByEmail(email);
     await auth.updateUser(user.uid, { password: novaSenha, disabled: false });
-    console.log(`✅ Senha do Super Admin (${email}) resetada para: ${novaSenha}`);
+    console.log(`✅ Senha do Super Admin (${email}) redefinida`);
     console.log(`✅ Conta reativada (se estava desabilitada)`);
   } catch (e) {
     console.error(`❌ Erro: ${e.message}`);

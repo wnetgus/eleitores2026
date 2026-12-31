@@ -1,5 +1,6 @@
 "use client";
 
+import { carregarEleitores } from "@/lib/escopo";
 import { useEffect, useMemo, useState } from "react";
 import { collection, getDocs, query, orderBy, where, limit } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
@@ -32,11 +33,7 @@ export default function ExportacoesPage() {
     async function load() {
       try {
         const gabId = userData?.campanhaId || userData?.gabineteId;
-        const constraints: any[] = [orderBy("criadoEm", "desc"), limit(500)];
-        if (!isSuperOrMaster(userData) && gabId) constraints.unshift(where("campanhaId", "==", gabId));
-        const q = query(collection(db, "eleitores"), ...constraints);
-        const snap = await getDocs(q);
-        setEleitores(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Eleitor)));
+        setEleitores(await carregarEleitores(userData!));
         if (isPolitico(userData!) && gabId) {
           const aSnap = await getDocs(query(collection(db, "usuarios"), where("role", "==", "assessor"), where("campanhaId", "==", gabId)));
           setAssessores(aSnap.docs.map(d => ({ uid: d.id, ...d.data() } as AppUser)));
@@ -134,7 +131,7 @@ export default function ExportacoesPage() {
 
       // Aba 4 — Eleitores (lista completa)
       const wsEleitores = XLSX.utils.aoa_to_sheet([
-        ["Nome", "Telefone", "UF", "Cidade", "Bairro", "Grau de Apoio", "Intenção de Voto", "Mobilizador", "Coordenador"],
+        ["Nome", "Telefone", "UF", "Cidade", "Bairro", "Grau de Apoio", "Intenção de Voto", "Militante", "Coordenador"],
         ...eleitores.map(e => [e.nomeCompleto, e.telefone || "—", e.estado, e.cidade, e.bairro || "—", e.grauApoio, e.voto || "—", e.colaboradorNome || "—", e.coordenadorNome || "—"]),
       ]);
 
@@ -734,7 +731,7 @@ export default function ExportacoesPage() {
                 <th className="text-left py-2 px-2 font-medium">Cidade</th>
                 <th className="text-left py-2 px-2 font-medium">Estado</th>
                 <th className="text-left py-2 px-2 font-medium">Grau</th>
-                <th className="text-left py-2 px-2 font-medium">Colaborador</th>
+                <th className="text-left py-2 px-2 font-medium">Militante</th>
               </tr>
             </thead>
             <tbody>

@@ -264,14 +264,14 @@ export function DashboardExecutivo({ userData }: Props) {
     if (coordsSemColab.length > 0)
       list.push({
         nivel: "atencao",
-        msg: `${coordsSemColab.length} coordenador(es) sem mobilizadores`,
+        msg: `${coordsSemColab.length} coordenador(es) sem militantes`,
         link: "/coordenadores",
       });
 
     if (solicitacoesPendentes > 0)
       list.push({
         nivel: "atencao",
-        msg: `${solicitacoesPendentes} mobilizador(es) aguardando aprovação`,
+        msg: `${solicitacoesPendentes} militante(s) aguardando aprovação`,
         link: "/solicitacoes",
       });
 
@@ -383,7 +383,7 @@ export function DashboardExecutivo({ userData }: Props) {
                 urgente: true,
                 icone: "📋",
                 label: `${solicitacoesPendentes} aprovação${solicitacoesPendentes > 1 ? "ões" : ""} pendente${solicitacoesPendentes > 1 ? "s" : ""}`,
-                sub: "Mobilizadores aguardando ativação",
+                sub: "Militantes aguardando ativação",
                 href: "/solicitacoes",
               },
               missaoStats.atrasadas > 0 && {
@@ -463,7 +463,7 @@ export function DashboardExecutivo({ userData }: Props) {
                 href="/coordenadores"
               />
               <StatBox
-                label="Mobilizadores"
+                label="Militantes"
                 value={colaboradoresAtiv}
                 total={colaboradores.length}
                 icon="⚡"
@@ -651,7 +651,7 @@ export function DashboardExecutivo({ userData }: Props) {
                     </span>
                   </div>
                   <p className="text-xs text-white/35 mb-4 leading-relaxed">
-                    Mobilizadores aguardando aprovação para ativação na plataforma.
+                    Militantes aguardando aprovação para ativação na plataforma.
                   </p>
                   <Link
                     href="/solicitacoes"

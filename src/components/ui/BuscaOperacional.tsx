@@ -34,7 +34,7 @@ interface Nivel {
 function getPlaceholder(pagina: PaginaOp): string {
   const map: Record<PaginaOp, string> = {
     eleitores: "Buscar eleitor por nome, cidade...",
-    colaboradores: "Buscar colaborador por nome, email...",
+    colaboradores: "Buscar militante por nome, email...",
     coordenadores: "Buscar coordenador por nome, email...",
     assessores: "Buscar assessor por nome, email...",
   };
@@ -45,7 +45,7 @@ function roleLabel(role?: string): string {
   const map: Record<string, string> = {
     assessor: "Assessor",
     coordenador: "Coordenador",
-    colaborador: "Colaborador",
+    colaborador: "Militante",
   };
   return map[role || ""] || "";
 }
@@ -54,7 +54,7 @@ function nivelLabel(pagina: PaginaOp, chave: string): string {
   if (chave === "gabineteId") return "Gabinete";
   if (chave === "assessorId") return "Assessor";
   if (chave === "coordenadorId") return "Coordenador";
-  if (chave === "colaboradorId") return "Colaborador";
+  if (chave === "colaboradorId") return "Militante";
   return "";
 }
 
@@ -144,7 +144,7 @@ function gerarNiveis(
       ops = (colaboradores || []).map((c) => ({ value: c.uid, label: c.nome }));
     }
     if (ops.length > 0) {
-      niveis.push({ chave: "colaboradorId", placeholder: "Selecione o colaborador...", opcoes: ops });
+      niveis.push({ chave: "colaboradorId", placeholder: "Selecione o militante...", opcoes: ops });
     }
   }
 

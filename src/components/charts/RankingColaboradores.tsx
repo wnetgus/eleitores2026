@@ -14,7 +14,7 @@ export function RankingColaboradores({ data }: Props) {
 
   return (
     <GlassCard className="p-5">
-      <h3 className="text-white font-semibold mb-4">Ranking de Colaboradores</h3>
+      <h3 className="text-white font-semibold mb-4">Ranking de Militantes</h3>
       <div className="h-64">
         {mounted && (
           <ResponsiveContainer width="100%" height={256}>

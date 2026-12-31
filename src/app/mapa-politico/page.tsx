@@ -9,7 +9,7 @@ import { Gabinete, Eleitor, AppUser } from "@/types";
 import { isSuperOrMaster, isPolitico, isPrefeito, isVereador, isAssessor, isAssessorExecutivo, getRoleConfig } from "@/lib/permissions";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Badge } from "@/components/ui/Badge";
-import { formatDate, parseDate } from "@/lib/utils";
+import { formatDate, parseDate, senhaInicial } from "@/lib/utils";
 import { calcularSFPSimples, calcularIC } from "@/lib/inteligencia";
 import {
   ChevronDown, ChevronRight, Users, Target, Zap, BarChart3,
@@ -116,7 +116,7 @@ function ViewForcaTerritorial({
   } | null>(null);
   const [modoDelegacao, setModoDelegacao] = useState<"selecionar" | "criar" | "missao">("selecionar");
   const [selectedUid, setSelectedUid] = useState("");
-  const [delegacaoForm, setDelegacaoForm] = useState({ nome: "", email: "", telefone: "", senha: "111111", regiao: "" });
+  const [delegacaoForm, setDelegacaoForm] = useState(() => ({ nome: "", email: "", telefone: "", senha: senhaInicial(), regiao: "" }));
   const [delegacaoSaving, setDelegacaoSaving] = useState(false);
 
   const canDelegateAssessor = isAssessorExecutivo(userData);
@@ -126,7 +126,7 @@ function ViewForcaTerritorial({
     setModalDelegacao({ cidade, tipo, assessorDaCidade });
     setModoDelegacao("selecionar");
     setSelectedUid("");
-    setDelegacaoForm({ nome: "", email: "", telefone: "", senha: "111111", regiao: "" });
+    setDelegacaoForm({ nome: "", email: "", telefone: "", senha: senhaInicial(), regiao: "" });
   }
 
   async function atribuirExistente() {
@@ -173,7 +173,7 @@ function ViewForcaTerritorial({
       }
       toast.success(`${modalDelegacao.tipo === "assessor" ? "Assessor" : "Coordenador"} criado e vinculado a ${modalDelegacao.cidade}!`);
       setModalDelegacao(null);
-      setDelegacaoForm({ nome: "", email: "", telefone: "", senha: "111111", regiao: "" });
+      setDelegacaoForm({ nome: "", email: "", telefone: "", senha: senhaInicial(), regiao: "" });
       onRefresh();
     } catch (e: any) {
       toast.error(e.code === "auth/email-already-in-use" ? "E-mail já está em uso" : "Erro ao criar. Tente novamente.");
@@ -845,7 +845,7 @@ export default function MapaPoliticoPage() {
   const [gabineteAtual, setGabineteAtual] = useState<Gabinete | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const podeAcessar = isSuperOrMaster(userData) || isPolitico(userData) || isPrefeito(userData) || isVereador(userData) || isAssessorExecutivo(userData) || isAssessor(userData);
+  const podeAcessar = isSuperOrMaster(userData) || isPolitico(userData) || isPrefeito(userData) || isVereador(userData) || isAssessorExecutivo(userData);
 
   useEffect(() => {
     if (userData && !podeAcessar) { router.push("/dashboard"); return; }

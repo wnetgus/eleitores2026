@@ -1,295 +1,219 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/contexts/AuthContext";
-import { db } from "@/lib/firebase";
-import { collection, addDoc, Timestamp } from "firebase/firestore";
-import { estados, cidades as cidadesMap } from "@/lib/estados-cidades";
-import { useNetworkStatus } from "@/hooks/useNetworkStatus";
-import { CheckCircle2, WifiOff, ChevronLeft, Zap } from "lucide-react";
-import { isColaborador, isCoordenador, isAssessor } from "@/lib/permissions";
+import { addDoc, collection, doc, serverTimestamp, Timestamp, updateDoc } from "firebase/firestore";
+import { CheckCircle2, ChevronDown, ChevronLeft, CloudOff } from "lucide-react";
 import toast from "react-hot-toast";
+import { useAuth } from "@/contexts/AuthContext";
+import { useCampanha } from "@/hooks/useCampanha";
+import { auth, db } from "@/lib/firebase";
+import { estados, getBairros, getCidades } from "@/lib/estados-cidades";
+import { gravar } from "@/lib/offline";
+import { montarDisputas } from "@/lib/pesquisa";
+import { isAssessor, isAssessorExecutivo, isColaborador, isCoordenador } from "@/lib/permissions";
+import { mascaraDocumento, mascaraTelefone, validarCPF } from "@/lib/utils";
+import { Grau, PesquisaVotos } from "@/components/forms/PesquisaVotos";
 
-type GrauApoio = "forte" | "medio" | "indeciso" | "fraco";
-
-const GRAU: { value: GrauApoio; label: string; color: string }[] = [
-  { value: "forte", label: "Forte", color: "bg-emerald-500/20 border-emerald-500/40 text-emerald-300" },
-  { value: "medio", label: "Médio", color: "bg-blue-500/20 border-blue-500/40 text-blue-300" },
-  { value: "indeciso", label: "Indeciso", color: "bg-amber-500/20 border-amber-500/40 text-amber-300" },
-  { value: "fraco", label: "Fraco", color: "bg-red-500/20 border-red-500/40 text-red-300" },
-];
-
-const SELECTED: Record<GrauApoio, string> = {
-  forte: "bg-emerald-500 border-emerald-400 text-white",
-  medio: "bg-blue-500 border-blue-400 text-white",
-  indeciso: "bg-amber-500 border-amber-400 text-white",
-  fraco: "bg-red-500 border-red-400 text-white",
+const VAZIO = {
+  nomeCompleto: "", telefone: "", votos: {} as Record<string, string>, grauApoio: "" as Grau | "",
+  observacoes: "", tipoDocumento: "titulo", documento: "", logradouro: "", numero: "", autorizou: false,
 };
+const RASCUNHO = "rascunho_eleitor";
+const campo = "w-full h-13 rounded-2xl bg-white/5 border border-white/10 text-white px-4 placeholder:text-white/30 focus:outline-none focus:border-emerald-400";
+const rotulo = "block text-sm font-semibold text-white/80 mb-2";
+
+/** Pergunta ao servidor se a pessoa já está na campanha. Sem resposta rápida, segue em frente. */
+async function jaCadastrado(telefone: string, documento: string): Promise<boolean> {
+  if (!navigator.onLine || (telefone.length < 10 && !documento)) return false;
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    const r = await fetch("/api/eleitores/duplicado", {
+      method: "POST", signal: AbortSignal.timeout(2500),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ telefone, documento }),
+    });
+    return r.ok && (await r.json()).duplicado === true;
+  } catch { return false; }
+}
 
 export default function CadastroRapidoPage() {
   const { userData } = useAuth();
+  const { eleitores, candidatos, esperandoEnvio } = useCampanha();
   const router = useRouter();
-  const isOnline = useNetworkStatus();
   const nomeRef = useRef<HTMLInputElement>(null);
+  const [form, setForm] = useState(VAZIO);
+  const [local, setLocal] = useState({ estado: "", cidade: "", bairro: "" });
+  const [trocarCidade, setTrocarCidade] = useState(false);
+  const [maisDados, setMaisDados] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [salvo, setSalvo] = useState<"" | "enviado" | "no_aparelho">("");
+  const [repetido, setRepetido] = useState(false);
+  const [feitos, setFeitos] = useState(0);
 
-  const [form, setForm] = useState({
-    nomeCompleto: "",
-    telefone: "",
-    estado: "PE",
-    cidade: "",
-    bairro: "",
-    grauApoio: "" as GrauApoio | "",
-    observacoes: "",
-  });
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [count, setCount] = useState(0);
-  const [cidadesLista, setCidadesLista] = useState<string[]>([]);
+  const podeCadastrar = isColaborador(userData) || isCoordenador(userData) || isAssessor(userData) || isAssessorExecutivo(userData);
+  const disputas = useMemo(() => montarDisputas(userData, candidatos), [userData, candidatos]);
 
   useEffect(() => {
-    setCidadesLista(cidadesMap[form.estado] || []);
-    setForm((f) => ({ ...f, cidade: "" }));
-  }, [form.estado]);
-
-  useEffect(() => {
-    if (saved) {
-      const t = setTimeout(() => {
-        setSaved(false);
-        setForm((f) => ({
-          ...f,
-          nomeCompleto: "",
-          telefone: "",
-          bairro: "",
-          observacoes: "",
-          grauApoio: "",
-        }));
-        nomeRef.current?.focus();
-      }, 1200);
-      return () => clearTimeout(t);
-    }
-  }, [saved]);
-
-  const canAccess = userData && (isColaborador(userData) || isCoordenador(userData) || isAssessor(userData));
-
-  async function handleSalvar() {
     if (!userData) return;
-    if (!form.nomeCompleto.trim() || !form.cidade || !form.grauApoio) return;
-
-    setSaving(true);
+    if (!podeCadastrar) { router.replace("/dashboard"); return; }
+    setLocal({
+      estado: userData.estado || userData.campanhaEstado || "PE",
+      cidade: userData.cidade || userData.cidadePrincipal || userData.campanhaCidade || "",
+      bairro: userData.bairro || "",
+    });
     try {
-      await addDoc(collection(db, "eleitores"), {
-        campanhaId: userData.campanhaId || userData.gabineteId || "",
-        nomeCompleto: form.nomeCompleto.trim(),
-        telefone: form.telefone.trim() || null,
-        estado: form.estado,
-        cidade: form.cidade,
-        bairro: form.bairro.trim() || "",
-        grauApoio: form.grauApoio,
-        observacoes: form.observacoes.trim() || "",
-        colaboradorId: userData.uid || "",
-        colaboradorNome: userData.nome || "",
-        coordenadorId: userData.coordenadorId || "",
-        tipoDocumento: "cpf",
-        documento: "",
-        criadoEm: Timestamp.now(),
-        atualizadoEm: Timestamp.now(),
-        fonte: "cadastro_rapido",
-      });
-      setCount((c) => c + 1);
-      setSaved(true);
-    } catch (e: unknown) {
-      // With persistentLocalCache, addDoc resolves locally when offline — this catch
-      // only fires on genuine errors (permission denied, invalid data, etc.)
-      console.error("Cadastro Rápido:", e);
-      const code = (e as { code?: string })?.code;
-      const msg = code === "permission-denied" ? "Sem permissão para salvar." : "Erro ao salvar. Tente novamente.";
-      toast.error(msg);
-    } finally {
-      setSaving(false);
-    }
+      const r = JSON.parse(localStorage.getItem(RASCUNHO) || "null");
+      if (r?.dono === userData.uid) setForm({ ...VAZIO, ...r.form });
+    } catch {}
+  }, [userData, podeCadastrar, router]);
+
+  function mudar(p: Partial<typeof VAZIO>) {
+    const novo = { ...form, ...p };
+    setForm(novo);
+    setRepetido(false);
+    try { localStorage.setItem(RASCUNHO, JSON.stringify({ dono: userData?.uid, form: novo })); } catch {}
   }
 
-  if (!userData) return null;
+  const bairros = useMemo(() => {
+    const usados = eleitores.filter((e) => e.cidade === local.cidade).map((e) => e.bairro).filter(Boolean);
+    return [...new Set([...usados, ...getBairros(local.cidade)])].sort();
+  }, [eleitores, local.cidade]);
+
+  const falta = !form.nomeCompleto.trim() ? "Escreva o nome"
+    : !local.cidade ? "Escolha a cidade"
+    : !local.bairro.trim() ? "Escreva o bairro"
+    : !form.grauApoio ? "Marque o apoio"
+    : !form.autorizou ? "Confirme a autorização da pessoa" : "";
+
+  async function salvar() {
+    if (!userData || falta || salvando) return;
+    if (form.tipoDocumento === "cpf" && form.documento && !validarCPF(form.documento)) { toast.error("CPF inválido. Confira os números."); return; }
+    setSalvando(true);
+    try {
+      const digitos = form.telefone.replace(/\D/g, "");
+      if (!repetido) {
+        const aqui = digitos.length >= 10 && eleitores.some((e) => (e.telefoneDigitos || (e.telefone || "").replace(/\D/g, "")) === digitos);
+        if (aqui || (await jaCadastrado(digitos, form.documento))) { setRepetido(true); return; }
+      }
+      const agora = Timestamp.now();
+      const dados: Record<string, unknown> = {
+        campanhaId: userData.campanhaId, nomeCompleto: form.nomeCompleto.trim(), telefone: form.telefone, telefoneDigitos: digitos,
+        estado: local.estado, cidade: local.cidade, bairro: local.bairro.trim(),
+        grauApoio: form.grauApoio, votos: form.votos,
+        pesquisas: [{ em: agora, votos: form.votos, grauApoio: form.grauApoio, porNome: userData.nome }],
+        observacoes: form.observacoes.trim(), tipoDocumento: form.tipoDocumento, documento: form.documento,
+        colaboradorId: userData.uid, colaboradorNome: userData.nome,
+        coordenadorId: isCoordenador(userData) ? userData.uid : isColaborador(userData) ? userData.coordenadorId || "" : "",
+        assessorId: isAssessor(userData) ? userData.uid : isAssessorExecutivo(userData) ? "" : userData.assessorId || "",
+        consentimentoLGPD: true, consentimentoRegistradoEm: agora, criadoEm: agora, atualizadoEm: agora, fonte: "cadastro_rapido",
+      };
+      if (isCoordenador(userData)) dados.coordenadorNome = userData.nome;
+      if (form.logradouro) dados.logradouro = form.logradouro;
+      if (form.numero) dados.numero = form.numero;
+      const resultado = await gravar(addDoc(collection(db, "eleitores"), dados));
+      updateDoc(doc(db, "usuarios", userData.uid), { ultimaAtividade: serverTimestamp() }).catch(() => {});
+      setFeitos((n) => n + 1);
+      setSalvo(resultado);
+      setForm(VAZIO);
+      setMaisDados(false);
+      setRepetido(false);
+      try { localStorage.removeItem(RASCUNHO); } catch {}
+      window.scrollTo({ top: 0 });
+      nomeRef.current?.focus({ preventScroll: true });
+      setTimeout(() => setSalvo(""), 2500);
+    } catch (e) {
+      const code = (e as { code?: string })?.code;
+      toast.error(code === "permission-denied" ? "Sua conta não tem permissão para cadastrar. Fale com seu coordenador." : "Não foi possível salvar. Tente de novo.", { duration: 6000 });
+    } finally { setSalvando(false); }
+  }
+
+  if (!userData || !podeCadastrar) return null;
 
   return (
-    <div data-testid="pagina-cadastro-rapido" className="h-dvh bg-[#0a0a0f] flex flex-col max-w-lg mx-auto">
-      {/* Header */}
-      <div className="flex items-center gap-3 px-4 pt-14 pb-4 border-b border-white/8">
-        <button
-          onClick={() => router.back()}
-          className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center active:bg-white/10"
-        >
-          <ChevronLeft size={20} className="text-white/60" />
-        </button>
-        <div className="flex-1">
-          <div className="flex items-center gap-2">
-            <Zap size={16} className="text-violet-400" />
-            <span className="text-white font-bold">Cadastro Rápido</span>
-          </div>
-          <p className="text-[11px] text-white/30">
-            {isOnline ? "Online" : "Offline — salvando localmente"}
-          </p>
+    <form data-testid="pagina-cadastro-rapido" onSubmit={(e) => { e.preventDefault(); salvar(); }} className="max-w-lg mx-auto space-y-6 pb-10">
+      <header className="flex items-center gap-2">
+        <button type="button" aria-label="Voltar" onClick={() => router.push("/dashboard")} className="w-11 -ml-3 flex items-center justify-center text-white/70"><ChevronLeft size={24} /></button>
+        <h1 className="flex-1 text-xl font-bold">Cadastrar eleitor</h1>
+        {feitos > 0 && <span className="text-sm font-semibold text-emerald-300">{feitos} agora</span>}
+      </header>
+
+      {esperandoEnvio.size > 0 && (
+        <p className="flex items-center gap-2 text-sm text-amber-300"><CloudOff size={16} /> {esperandoEnvio.size} salvo{esperandoEnvio.size > 1 ? "s" : ""} no aparelho, esperando internet</p>
+      )}
+
+      <div>
+        <label className={rotulo} htmlFor="nome">Nome completo *</label>
+        <input id="nome" ref={nomeRef} data-testid="input-nome-eleitor" autoCapitalize="words" autoComplete="off" value={form.nomeCompleto}
+          onChange={(e) => mudar({ nomeCompleto: e.target.value })} className={campo} />
+      </div>
+      <div>
+        <label className={rotulo} htmlFor="fone">WhatsApp</label>
+        <input id="fone" data-testid="input-telefone-eleitor" type="tel" inputMode="tel" autoComplete="off" value={form.telefone}
+          onChange={(e) => mudar({ telefone: mascaraTelefone(e.target.value) })} placeholder="(81) 99999-9999" className={campo} />
+      </div>
+      <div>
+        <div className="flex items-baseline justify-between">
+          <label className={rotulo} htmlFor="bairro">Bairro *</label>
+          <button type="button" onClick={() => setTrocarCidade(!trocarCidade)} className="text-sm text-emerald-300 min-h-0!">
+            {local.cidade ? `${local.cidade}/${local.estado} · trocar` : "Escolher cidade"}
+          </button>
         </div>
-        {count > 0 && (
-          <div className="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/25">
-            <span className="text-emerald-300 text-xs font-bold">{count} cadastrado{count > 1 ? "s" : ""}</span>
+        {(trocarCidade || !local.cidade) && (
+          <div className="grid grid-cols-[5.5rem_1fr] gap-2 mb-2">
+            <select aria-label="Estado" value={local.estado} onChange={(e) => setLocal({ estado: e.target.value, cidade: "", bairro: "" })} style={{ colorScheme: "dark" }} className={campo.replace("bg-white/5", "bg-zinc-900")}>
+              {estados.map((e) => <option key={e.sigla} value={e.sigla}>{e.sigla}</option>)}
+            </select>
+            <select aria-label="Cidade" data-testid="input-cidade-eleitor" value={local.cidade} onChange={(e) => { setLocal({ ...local, cidade: e.target.value, bairro: "" }); setTrocarCidade(false); }} style={{ colorScheme: "dark" }} className={campo.replace("bg-white/5", "bg-zinc-900")}>
+              <option value="">Cidade...</option>
+              {getCidades(local.estado).map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+        )}
+        <input id="bairro" data-testid="input-bairro-eleitor" list="bairros" autoCapitalize="words" autoComplete="off" value={local.bairro}
+          onChange={(e) => setLocal({ ...local, bairro: e.target.value })} className={campo} />
+        <datalist id="bairros">{bairros.map((b) => <option key={b} value={b} />)}</datalist>
+      </div>
+
+      <PesquisaVotos disputas={disputas} votos={form.votos} grau={form.grauApoio} onChange={(votos, grauApoio) => mudar({ votos, grauApoio })} />
+
+      <div>
+        <label className={rotulo} htmlFor="obs">Observação</label>
+        <textarea id="obs" rows={2} value={form.observacoes} onChange={(e) => mudar({ observacoes: e.target.value })} placeholder="Pedido, demanda, quem indicou..."
+          className={`${campo} h-auto py-3 resize-none`} />
+      </div>
+
+      <div>
+        <button type="button" aria-expanded={maisDados} onClick={() => setMaisDados(!maisDados)} className="flex items-center gap-1.5 text-sm text-white/60">
+          <ChevronDown size={16} className={maisDados ? "rotate-180" : ""} /> Documento e endereço (opcional)
+        </button>
+        {maisDados && (
+          <div className="grid grid-cols-3 gap-2 mt-2">
+            <select aria-label="Tipo de documento" value={form.tipoDocumento} onChange={(e) => mudar({ tipoDocumento: e.target.value, documento: "" })} style={{ colorScheme: "dark" }} className={campo.replace("bg-white/5", "bg-zinc-900")}>
+              <option value="titulo">Título</option><option value="cpf">CPF</option><option value="rg">RG</option>
+            </select>
+            <input aria-label="Número do documento" inputMode="numeric" value={form.documento} onChange={(e) => mudar({ documento: mascaraDocumento(form.tipoDocumento, e.target.value) })} placeholder="Número do documento" className={`${campo} col-span-2`} />
+            <input aria-label="Rua" value={form.logradouro} onChange={(e) => mudar({ logradouro: e.target.value })} placeholder="Rua" className={`${campo} col-span-2`} />
+            <input aria-label="Número da casa" value={form.numero} onChange={(e) => mudar({ numero: e.target.value })} placeholder="Nº" className={campo} />
           </div>
         )}
       </div>
 
-      {/* Offline badge */}
-      {!isOnline && (
-        <div className="mx-4 mt-3 flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/20">
-          <WifiOff size={14} className="text-amber-400 shrink-0" />
-          <p className="text-amber-300 text-xs">Sem internet — dados sincronizados ao reconectar</p>
-        </div>
-      )}
+      <label className="flex items-start gap-3 p-4 rounded-2xl bg-white/5 border border-white/10 cursor-pointer">
+        <input type="checkbox" data-testid="check-lgpd" checked={form.autorizou} onChange={(e) => mudar({ autorizou: e.target.checked })} className="mt-0.5 w-6 h-6 shrink-0 accent-emerald-500" />
+        <span className="text-sm text-white/80">A pessoa autorizou a campanha a guardar estes dados e entrar em contato. *</span>
+      </label>
 
-      {/* Form */}
-      <div className="flex-1 px-4 py-5 space-y-4 overflow-y-auto">
-
-        {/* Nome */}
-        <div>
-          <label className="block text-xs font-semibold text-white/50 mb-2 uppercase tracking-wider">
-            Nome completo *
-          </label>
-          <input
-            data-testid="input-nome-eleitor"
-            ref={nomeRef}
-            autoFocus
-            type="text"
-            inputMode="text"
-            autoCapitalize="words"
-            autoComplete="name"
-            value={form.nomeCompleto}
-            onChange={(e) => setForm((f) => ({ ...f, nomeCompleto: e.target.value }))}
-            placeholder="Nome do eleitor"
-            className="w-full h-14 rounded-2xl bg-white/5 border border-white/10 text-white text-base px-4 placeholder:text-white/20 focus:outline-none focus:border-violet-500/50 focus:bg-white/8"
-          />
-        </div>
-
-        {/* Telefone */}
-        <div>
-          <label className="block text-xs font-semibold text-white/50 mb-2 uppercase tracking-wider">
-            WhatsApp
-          </label>
-          <input
-            data-testid="input-telefone-eleitor"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            value={form.telefone}
-            onChange={(e) => setForm((f) => ({ ...f, telefone: e.target.value }))}
-            placeholder="(81) 99999-9999"
-            className="w-full h-14 rounded-2xl bg-white/5 border border-white/10 text-white text-base px-4 placeholder:text-white/20 focus:outline-none focus:border-violet-500/50 focus:bg-white/8"
-          />
-        </div>
-
-        {/* Estado + Cidade */}
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-semibold text-white/50 mb-2 uppercase tracking-wider">Estado *</label>
-            <select
-              value={form.estado}
-              onChange={(e) => setForm((f) => ({ ...f, estado: e.target.value }))}
-              className="w-full h-14 rounded-2xl bg-white/5 border border-white/10 text-white text-base px-4 focus:outline-none focus:border-violet-500/50 appearance-none"
-            >
-              {estados.map((e) => (
-                <option key={e.sigla} value={e.sigla} className="bg-[#1a1a2e]">{e.sigla}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-white/50 mb-2 uppercase tracking-wider">Cidade *</label>
-            <select
-              data-testid="input-cidade-eleitor"
-              value={form.cidade}
-              onChange={(e) => setForm((f) => ({ ...f, cidade: e.target.value }))}
-              className="w-full h-14 rounded-2xl bg-white/5 border border-white/10 text-white text-base px-4 focus:outline-none focus:border-violet-500/50 appearance-none"
-            >
-              <option value="" className="bg-[#1a1a2e]">Selecionar</option>
-              {cidadesLista.map((c) => (
-                <option key={c} value={c} className="bg-[#1a1a2e]">{c}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Bairro */}
-        <div>
-          <label className="block text-xs font-semibold text-white/50 mb-2 uppercase tracking-wider">Bairro</label>
-          <input
-            data-testid="input-bairro-eleitor"
-            type="text"
-            inputMode="text"
-            autoCapitalize="words"
-            value={form.bairro}
-            onChange={(e) => setForm((f) => ({ ...f, bairro: e.target.value }))}
-            placeholder="Nome do bairro"
-            className="w-full h-14 rounded-2xl bg-white/5 border border-white/10 text-white text-base px-4 placeholder:text-white/20 focus:outline-none focus:border-violet-500/50 focus:bg-white/8"
-          />
-        </div>
-
-        {/* Força eleitoral */}
-        <div>
-          <label className="block text-xs font-semibold text-white/50 mb-3 uppercase tracking-wider">
-            Força eleitoral *
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            {GRAU.map((g) => {
-              const isSelected = form.grauApoio === g.value;
-              return (
-                <button
-                  key={g.value}
-                  type="button"
-                  onClick={() => setForm((f) => ({ ...f, grauApoio: g.value }))}
-                  className={`h-14 rounded-2xl border text-sm font-bold transition-all active:scale-95
-                    ${isSelected ? SELECTED[g.value] : `${g.color} opacity-60`}`}
-                >
-                  {g.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Observações */}
-        <div>
-          <label className="block text-xs font-semibold text-white/50 mb-2 uppercase tracking-wider">
-            Observação
-          </label>
-          <textarea
-            rows={2}
-            inputMode="text"
-            value={form.observacoes}
-            onChange={(e) => setForm((f) => ({ ...f, observacoes: e.target.value }))}
-            placeholder="Contexto, demanda, referência..."
-            className="w-full rounded-2xl bg-white/5 border border-white/10 text-white text-base px-4 py-3 placeholder:text-white/20 focus:outline-none focus:border-violet-500/50 focus:bg-white/8 resize-none"
-          />
+      <div className="fixed bottom-0 inset-x-0 lg:left-[260px] z-20 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] bg-[#0a0a0f] border-t border-white/10">
+        <div className="max-w-lg mx-auto">
+          {repetido && <p role="alert" className="text-sm text-amber-300 mb-2">Esta pessoa já está cadastrada na campanha. Toque de novo só se for outra pessoa com o mesmo número.</p>}
+          <button data-testid="btn-salvar-eleitor" type="submit" disabled={salvando || (!!falta && !salvo)}
+            className={`w-full h-14 rounded-2xl font-bold text-base transition-colors ${salvo ? "bg-emerald-500 text-white" : repetido ? "bg-amber-400 text-black" : falta ? "bg-white/8 text-white/55" : "bg-emerald-600 text-white active:bg-emerald-500"}`}>
+            {salvo ? <span data-testid="feedback-salvo-eleitor" className="flex items-center justify-center gap-2"><CheckCircle2 size={20} /> {salvo === "enviado" ? "Salvo!" : "Salvo no aparelho"}</span>
+              : salvando ? "Salvando..." : repetido ? "Cadastrar mesmo assim" : falta || "Salvar eleitor"}
+          </button>
         </div>
       </div>
-
-      {/* Botão fixo no rodapé */}
-      <div className="px-4 pb-8 pt-3 border-t border-white/8 bg-[#0a0a0f]">
-        <button
-          data-testid="btn-salvar-eleitor"
-          onClick={handleSalvar}
-          disabled={saving || !form.nomeCompleto.trim() || !form.cidade || !form.grauApoio}
-          className={`w-full h-16 rounded-2xl font-bold text-lg transition-all active:scale-98
-            ${saved
-              ? "bg-emerald-500 text-white"
-              : "bg-violet-600 hover:bg-violet-500 text-white disabled:opacity-30 disabled:cursor-not-allowed"
-            }`}
-        >
-          {saved ? (
-            <span className="flex items-center justify-center gap-2">
-              <CheckCircle2 size={22} />
-              <span data-testid="feedback-salvo-eleitor">Salvo!</span>
-            </span>
-          ) : saving ? "Salvando..." : "Salvar Eleitor"}
-        </button>
-      </div>
-    </div>
+    </form>
   );
 }

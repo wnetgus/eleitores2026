@@ -26,7 +26,7 @@ export default function PrivacidadePage() {
             <li>Endereço residencial (opcional)</li>
             <li>Município e bairro</li>
             <li>Grau de apoio declarado à campanha</li>
-            <li>Observações registradas pelo mobilizador</li>
+            <li>Observações registradas pelo militante</li>
           </ul>
         </section>
 
@@ -40,7 +40,7 @@ export default function PrivacidadePage() {
         <section className="space-y-3">
           <h2 className="text-lg font-semibold text-white/90">4. Base Legal</h2>
           <p className="text-white/60 text-sm leading-relaxed">
-            O tratamento é fundamentado no <strong className="text-white/80">consentimento expresso do titular</strong> (art. 7º, I da LGPD), registrado no momento do cadastro pelo mobilizador responsável.
+            O tratamento é fundamentado no <strong className="text-white/80">consentimento expresso do titular</strong> (art. 7º, I da LGPD), registrado no momento do cadastro pelo militante responsável.
           </p>
         </section>
 
@@ -55,7 +55,7 @@ export default function PrivacidadePage() {
             <li>Revogar o consentimento a qualquer momento</li>
           </ul>
           <p className="text-white/60 text-sm leading-relaxed">
-            Para exercer esses direitos, o eleitor deve entrar em contato diretamente com o mobilizador responsável pelo seu cadastro ou com o gabinete do mandato.
+            Para exercer esses direitos, o eleitor deve entrar em contato diretamente com o militante responsável pelo seu cadastro ou com o gabinete do mandato.
           </p>
         </section>
 

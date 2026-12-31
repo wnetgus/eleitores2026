@@ -57,8 +57,8 @@ function CardMissao({
   podeExecutar?: boolean;
   atualizando?: boolean;
 }) {
-  const tipo = TIPO_CONFIG[missao.tipo];
-  const status = STATUS_CONFIG[missao.status];
+  const tipo = TIPO_CONFIG[missao.tipo] ?? Object.values(TIPO_CONFIG)[0];
+  const status = STATUS_CONFIG[missao.status] ?? STATUS_CONFIG.pendente;
   const prio = PRIO_STYLE[missao.prioridade];
 
   const proximaAcao =
@@ -572,7 +572,7 @@ export default function MissoesPage() {
         });
       setMissoes(sorted);
 
-      if (canExecuteMission) {
+      if (isAssessorExecutivo(userData) || isSuperOrMaster(userData)) {
         const aQ = campanhaId
           ? query(collection(db, "usuarios"), where("role", "==", "assessor"), where("campanhaId", "==", campanhaId))
           : query(collection(db, "usuarios"), where("role", "==", "assessor"));

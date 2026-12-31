@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { collection, getDocs, query, orderBy, where, addDoc, serverTimestamp, doc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
-import { createAuthUser, db } from "@/lib/firebase";
+import { createAuthUser, db, excluirUsuario } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { Gabinete, ROLE_CONFIG } from "@/types";
@@ -16,7 +16,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Building2, UserPlus, Globe, Plus, Power, Pencil, Trash2, ExternalLink, ChevronRight, Circle, Activity, MapPin, Target } from "lucide-react";
 import { estados, getCidades } from "@/lib/estados-cidades";
 import toast from "react-hot-toast";
-import { formatDate } from "@/lib/utils";
+import { formatDate, senhaInicial, sugerirEmail } from "@/lib/utils";
+import { AcessoCriado } from "@/components/painel/AcessoCriado";
 import { registrarAtividade } from "@/lib/firestore";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -31,16 +32,10 @@ const cargosOptions = [
   { value: "vereador", label: "Vereador" },
 ];
 
-const nivelOptions = [
-  { value: "federal", label: "Federal" },
-  { value: "estadual", label: "Estadual" },
-  { value: "municipal", label: "Municipal" },
-];
-
-const cicloOptions = [
-  { value: "estadual_federal_2026", label: "Estadual/Federal 2026" },
-  { value: "municipal_2028", label: "Municipal 2028" },
-];
+// Nível e ciclo saem do cargo: menos dois campos para preencher
+const doCargo = (cargo: string) =>
+  ["prefeito", "vice_prefeito", "vereador"].includes(cargo) ? { nivelPolitico: "municipal", cicloEleitoral: "municipal_2028" }
+    : { nivelPolitico: cargo === "deputado_estadual" || cargo === "governador" ? "estadual" : "federal", cicloEleitoral: "estadual_federal_2030" };
 
 const partidosPrincipais = [
   "PT", "PL", "MDB", "PSDB", "UNIÃO", "PSD", "PP", "PDT", "REPUBLICANOS",
@@ -105,11 +100,6 @@ export default function GabinetesPage() {
   const [cidadesDisponiveis, setCidadesDisponiveis] = useState<string[]>([]);
   const [cidadesDisponiveisEdit, setCidadesDisponiveisEdit] = useState<string[]>([]);
 
-  function handleNomeChange(nome: string) {
-    const slug = gerarSlug(nome);
-    setForm((f) => ({ ...f, nome, slug }));
-  }
-
   function handleEstadoChange(sigla: string) {
     setForm((f) => ({ ...f, estado: sigla, cidade: "", municipios: [] }));
     setCidadesDisponiveis(getCidades(sigla));
@@ -146,47 +136,48 @@ export default function GabinetesPage() {
     } catch (e) { console.error(e); } finally { setLoading(false); }
   }
 
+  const [acessos, setAcessos] = useState<{ nome: string; email: string; senha: string }[]>([]);
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.nome || !form.slug || !form.politicoNome || !form.politicoEmail || !form.politicoSenha || !form.cargo || !form.nivelPolitico || !form.cicloEleitoral || !form.assessorNome || !form.assessorEmail || !form.assessorSenha) {
-      toast.error("Preencha todos os campos obrigatórios (político e assessor)");
+    const municipal = form.nivelPolitico === "municipal";
+    if (!form.cargo || !form.politicoNome.trim() || !form.assessorNome.trim() || !form.estado || (municipal && !form.cidade)) {
+      toast.error("Preencha os campos com *");
       return;
     }
+    const nome = form.nome.trim() || `Campanha ${form.politicoNome.trim()}`;
+    const politico = { nome: form.politicoNome.trim(), email: form.politicoEmail.trim().toLowerCase() || sugerirEmail(form.politicoNome), senha: senhaInicial() };
+    const assessor = { nome: form.assessorNome.trim(), email: form.assessorEmail.trim().toLowerCase() || sugerirEmail(form.assessorNome), senha: senhaInicial() };
+    if (politico.email === assessor.email) { toast.error("Político e assessor precisam de e-mails diferentes"); return; }
     setSaving(true);
+    let campanha = "", contaPolitico = "";
     try {
       const partidoFinal = form.partido === "__outro__" ? form.partidoOutro : form.partido;
       const dadosGabinete: Record<string, any> = {
-        nome: form.nome, slug: form.slug, politicoNome: form.politicoNome, politicoEmail: form.politicoEmail,
-        politicoPartido: partidoFinal, cargo: form.cargo, nivelPolitico: form.nivelPolitico,
-        cicloEleitoral: form.cicloEleitoral,
-        slogan: form.slogan, corPrincipal: form.corPrincipal,
+        nome, slug: gerarSlug(nome), politicoNome: politico.nome, politicoEmail: politico.email,
+        politicoPartido: partidoFinal, cargo: form.cargo, nivelPolitico: form.nivelPolitico, cicloEleitoral: form.cicloEleitoral,
+        slogan: form.slogan, corPrincipal: form.corPrincipal, estado: form.estado,
         ativo: true, criadoEm: serverTimestamp(), criadoPor: userData?.uid,
       };
       if (form.parentGabineteId) dadosGabinete.parentGabineteId = form.parentGabineteId;
-      if (form.estado) dadosGabinete.estado = form.estado;
-      if (form.cidade) dadosGabinete.cidade = form.cidade;
+      if (municipal) dadosGabinete.cidade = form.cidade;
       if (form.municipios.length > 0) dadosGabinete.municipios = form.municipios;
       if (form.metaEleitoral) dadosGabinete.metaEleitoral = Number(form.metaEleitoral);
-      const gabineteId = await addDoc(collection(db, "campanhas"), dadosGabinete);
+      campanha = (await addDoc(collection(db, "campanhas"), dadosGabinete)).id;
 
-      // Criar conta do POLÍTICO (visão executiva)
-      await createAuthUser(form.politicoEmail, form.politicoSenha, {
-        email: form.politicoEmail, nome: form.politicoNome, role: "politico",
-        gabineteId: gabineteId.id, ativo: true, criadoEm: new Date(), criadoPor: userData?.uid,
+      const base = { gabineteId: campanha, campanhaId: campanha, ativo: true, criadoPor: userData?.uid, estado: form.estado, cidade: municipal ? form.cidade : "" };
+      contaPolitico = await createAuthUser(politico.email, politico.senha, { ...base, email: politico.email, nome: politico.nome, role: "politico" });
+      // O assessor principal comanda a campanha: cria assessores, coordenadores e militantes
+      await createAuthUser(assessor.email, assessor.senha, { ...base, email: assessor.email, nome: assessor.nome, role: "assessor_executivo" });
+      await addDoc(collection(db, "candidatos"), {
+        nome: politico.nome, partido: partidoFinal || "", numero: "", cargo: cargosOptions.find((c) => c.value === form.cargo)!.label, nosso: true, ativo: true,
+        gabineteId: campanha, campanhaId: campanha, criadoEm: serverTimestamp(),
       });
-
-      // Criar conta do ASSESSOR PRINCIPAL (operacional)
-      await createAuthUser(form.assessorEmail, form.assessorSenha, {
-        email: form.assessorEmail, nome: form.assessorNome, role: "assessor",
-        gabineteId: gabineteId.id, ativo: true, criadoEm: new Date(), criadoPor: userData?.uid,
-      });
-
-      await registrarAtividade({
+      registrarAtividade({
         acao: "criar_gabinete", usuarioId: userData!.uid, usuarioNome: userData!.nome,
-        usuarioRole: "super_admin", detalhes: `Criou gabinete ${form.nome} para ${form.politicoNome}`,
+        usuarioRole: userData!.role, detalhes: `Criou ${nome}`,
       });
-
-      toast.success("Gabinete criado com sucesso! Duas contas geradas: Político e Assessor.");
+      setAcessos([politico, assessor]);
       setShowForm(false);
       setCidadesDisponiveis([]);
       setForm({
@@ -196,9 +187,13 @@ export default function GabinetesPage() {
         cargo: "", nivelPolitico: "", cicloEleitoral: "", parentGabineteId: "", partido: "", partidoOutro: "", slogan: "", corPrincipal: "#8b5cf6",
         estado: "", cidade: "", municipios: [], metaEleitoral: "",
       });
-      setShowForm(false);
       loadData();
-    } catch (error: any) { console.error("ERRO AO CRIAR GABINETE:", error); toast.error(error.code === "auth/email-already-in-use" ? "Email já está em uso" : `Erro: ${error.message || "Erro ao criar gabinete"}`); } finally { setSaving(false); }
+    } catch (error: any) {
+      // Não deixa campanha pela metade
+      if (contaPolitico) await excluirUsuario(contaPolitico).catch(() => {});
+      if (campanha) await deleteDoc(doc(db, "campanhas", campanha)).catch(() => {});
+      toast.error(error.code === "auth/email-already-in-use" ? "Um dos e-mails já está em uso. Troque e tente de novo." : error.message || "Não foi possível criar", { duration: 6000 });
+    } finally { setSaving(false); }
   }
 
   async function toggleGabinete(id: string, ativo: boolean) {
@@ -349,46 +344,24 @@ export default function GabinetesPage() {
         <Button onClick={() => setShowForm(!showForm)}><Plus size={18} />{showForm ? "Cancelar" : "Novo Gabinete"}</Button>
       </div>
 
+      {acessos[0] && <AcessoCriado key={acessos[0].email} acesso={acessos[0]} onClose={() => setAcessos(acessos.slice(1))} />}
+
       {showForm && (
         <GlassCard className="p-5">
           <h3 className="text-white font-semibold mb-4">Criar Novo Gabinete</h3>
           <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <Input label="Nome do Gabinete *" value={form.nome} onChange={(e) => handleNomeChange(e.target.value)} placeholder="Ex: Gabinete do Vereador" />
-            <Input label="Slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="Gerado automaticamente" disabled />
-            <Select label="Cargo *" value={form.cargo} onChange={(e) => setForm({ ...form, cargo: e.target.value })} options={cargosOptions} />
-            <Select label="Nível Político *" value={form.nivelPolitico} onChange={(e) => setForm({ ...form, nivelPolitico: e.target.value })} options={nivelOptions} />
-            <Select label="Ciclo Eleitoral *" value={form.cicloEleitoral} onChange={(e) => setForm({ ...form, cicloEleitoral: e.target.value })} options={cicloOptions} />
+            <Select label="Cargo *" value={form.cargo} onChange={(e) => setForm({ ...form, cargo: e.target.value, ...doCargo(e.target.value) })} options={[{ value: "", label: "Escolha..." }, ...cargosOptions]} />
+            <Input label="Nome do político *" autoCapitalize="words" value={form.politicoNome} onChange={(e) => setForm({ ...form, politicoNome: e.target.value })} />
+            <Input label="E-mail do político" type="email" value={form.politicoEmail} onChange={(e) => setForm({ ...form, politicoEmail: e.target.value })} placeholder={sugerirEmail(form.politicoNome) || "opcional"} />
+            <Select label="Estado *" value={form.estado} onChange={(e) => handleEstadoChange(e.target.value)} options={[{ value: "", label: "Escolha..." }, ...estados.map((e) => ({ value: e.sigla, label: e.nome }))]} />
+            {form.nivelPolitico === "municipal" && (
+              <Select label="Cidade *" value={form.cidade} onChange={(e) => setForm((f) => ({ ...f, cidade: e.target.value }))} options={[{ value: "", label: "Escolha..." }, ...cidadesDisponiveis.map((c) => ({ value: c, label: c }))]} />
+            )}
+            <Input label="Meta de votos" inputMode="numeric" value={form.metaEleitoral} onChange={(e) => setForm((f) => ({ ...f, metaEleitoral: e.target.value.replace(/\D/g, "") }))} placeholder="Ex: 3000" />
             <Select label="Partido" value={form.partido} onChange={(e) => setForm({ ...form, partido: e.target.value, partidoOutro: "" })} options={[{ value: "", label: "Selecione..." }, ...partidosPrincipais.map((p) => ({ value: p, label: p })), { value: "__outro__", label: "Outro (digitar manualmente)" }]} />
             {form.partido === "__outro__" && (
               <Input label="Digite o partido" value={form.partidoOutro} onChange={(e) => setForm({ ...form, partidoOutro: e.target.value })} placeholder="Ex: Partido Novo" />
             )}
-            <Select label="Vinculado a (opcional)" value={form.parentGabineteId} onChange={(e) => setForm({ ...form, parentGabineteId: e.target.value })} options={gabinetes.filter((g) => g.id !== form.slug).map((g) => ({ value: g.id!, label: `${g.nome} (${g.cargo})` }))} emptyMessage="Nenhum gabinete disponível. Crie primeiro o gabinete superior." />
-            <Input label="Slogan" value={form.slogan} onChange={(e) => setForm({ ...form, slogan: e.target.value })} placeholder="Slogan do gabinete" />
-
-            {/* SEÇÃO: Território */}
-            <div className="md:col-span-3 border-t border-white/[0.06] pt-4 mt-2">
-              <p className="text-sm font-semibold text-emerald-400 mb-3 flex items-center gap-2"><MapPin size={14} /> Território de Atuação</p>
-            </div>
-            <Select
-              label="Estado"
-              value={form.estado}
-              onChange={(e) => handleEstadoChange(e.target.value)}
-              options={[{ value: "", label: "Selecione o estado..." }, ...estados.map((e) => ({ value: e.sigla, label: e.nome }))]}
-            />
-            {form.nivelPolitico === "municipal" && (
-              <Select
-                label="Cidade Principal"
-                value={form.cidade}
-                onChange={(e) => setForm((f) => ({ ...f, cidade: e.target.value }))}
-                options={[{ value: "", label: "Selecione a cidade..." }, ...cidadesDisponiveis.map((c) => ({ value: c, label: c }))]}
-              />
-            )}
-            <Input
-              label="Meta Eleitoral (opcional)"
-              value={form.metaEleitoral}
-              onChange={(e) => setForm((f) => ({ ...f, metaEleitoral: e.target.value }))}
-              placeholder="Ex: 15000"
-            />
             {(form.nivelPolitico === "federal" || form.nivelPolitico === "estadual") && form.estado && (
               <div className="md:col-span-3">
                 <label className="block text-sm font-medium text-white/70 mb-1.5">
@@ -416,26 +389,17 @@ export default function GabinetesPage() {
               </div>
             )}
 
-            {/* SEÇÃO: Dados do Político */}
-            <div className="md:col-span-3 border-t border-white/[0.06] pt-4 mt-2">
-              <p className="text-sm font-semibold text-amber-400 mb-3">🎤 Dados do Político (conta executiva)</p>
-            </div>
-            <Input label="Nome do Político *" value={form.politicoNome} onChange={(e) => setForm({ ...form, politicoNome: e.target.value })} placeholder="Nome do político" />
-            <Input label="Email do Político *" type="email" value={form.politicoEmail} onChange={(e) => setForm({ ...form, politicoEmail: e.target.value })} placeholder="email@politico.com" />
-            <Input label="Senha do Político *" type="password" value={form.politicoSenha} onChange={(e) => setForm({ ...form, politicoSenha: e.target.value })} placeholder="Mínimo 6 caracteres" />
+            <Input label="Nome do assessor principal *" autoCapitalize="words" value={form.assessorNome} onChange={(e) => setForm({ ...form, assessorNome: e.target.value })} placeholder="Quem vai montar a equipe" />
+            <Input label="E-mail do assessor" type="email" value={form.assessorEmail} onChange={(e) => setForm({ ...form, assessorEmail: e.target.value })} placeholder={sugerirEmail(form.assessorNome) || "opcional"} />
+            <details className="md:col-span-2 lg:col-span-3">
+              <summary className="text-sm text-white/60 cursor-pointer py-3">Nome do gabinete, slogan e vínculo (opcional)</summary>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+            <Input label="Nome do gabinete" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder={form.politicoNome ? `Campanha ${form.politicoNome}` : ""} />
+            <Select label="Vinculado a (opcional)" value={form.parentGabineteId} onChange={(e) => setForm({ ...form, parentGabineteId: e.target.value })} options={gabinetes.filter((g) => g.id !== form.slug).map((g) => ({ value: g.id!, label: `${g.nome} (${g.cargo})` }))} emptyMessage="Nenhum gabinete disponível. Crie primeiro o gabinete superior." />
+            <Input label="Slogan" value={form.slogan} onChange={(e) => setForm({ ...form, slogan: e.target.value })} placeholder="Slogan do gabinete" />
 
-            {/* SEÇÃO: Dados do Assessor Principal */}
-            <div className="md:col-span-3 border-t border-white/[0.06] pt-4 mt-2">
-              <p className="text-sm font-semibold text-purple-400 mb-3">🏛️ Dados do Assessor Principal (conta operacional)</p>
-            </div>
-            <Input label="Nome do Assessor *" value={form.assessorNome} onChange={(e) => setForm({ ...form, assessorNome: e.target.value })} placeholder="Nome do assessor" />
-            <Input label="Email do Assessor *" type="email" value={form.assessorEmail} onChange={(e) => setForm({ ...form, assessorEmail: e.target.value })} placeholder="email@assessor.com" />
-            <Input label="Senha do Assessor *" type="password" value={form.assessorSenha} onChange={(e) => setForm({ ...form, assessorSenha: e.target.value })} placeholder="Mínimo 6 caracteres" />
-
-            <div>
-              <label className="block text-sm font-medium text-white/70 mb-1.5">Cor Principal</label>
-              <input type="color" value={form.corPrincipal} onChange={(e) => setForm({ ...form, corPrincipal: e.target.value })} className="w-full h-10 bg-white/5 border border-white/10 rounded-xl cursor-pointer" />
-            </div>
+              </div>
+            </details>
             <div className="md:col-span-2 lg:col-span-3"><Button type="submit" loading={saving}><UserPlus size={18} />{saving ? "Criando..." : "Criar Gabinete"}</Button></div>
           </form>
         </GlassCard>

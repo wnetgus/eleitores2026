@@ -47,7 +47,7 @@ export default function PainelGabinetePage() {
 
   useEffect(() => {
     if (!userData) return;
-    const podeAcessar = isSuperOrMaster(userData) || isPolitico(userData) || isAssessorExecutivo(userData) || isAssessor(userData);
+    const podeAcessar = isSuperOrMaster(userData) || isPolitico(userData) || isAssessorExecutivo(userData);
     if (!podeAcessar) { router.push("/dashboard"); return; }
     if (id) loadAll();
   }, [userData, id]);
@@ -262,7 +262,7 @@ export default function PainelGabinetePage() {
         <GlassCard className="p-4 text-center">
           <Zap size={22} className="mx-auto mb-1 text-emerald-400" />
           <p className="text-2xl font-bold text-white">{colabNoGabinete.length}</p>
-          <p className="text-xs text-white/40">Colaboradores / Militantes</p>
+          <p className="text-xs text-white/40">Militantes / Militantes</p>
         </GlassCard>
         <GlassCard className="p-4 text-center">
           <Users size={22} className="mx-auto mb-1 text-rose-400" />
@@ -303,7 +303,7 @@ export default function PainelGabinetePage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {rankingColaboradores.length > 0 && (
               <GlassCard className="p-5">
-                <h3 className="text-white font-semibold mb-3">Colaboradores Mais Ativos</h3>
+                <h3 className="text-white font-semibold mb-3">Militantes Mais Ativos</h3>
                 <div className="space-y-1.5">
                   {rankingColaboradores.map((c, i) => (
                     <div key={c.nome} className="flex items-start gap-2.5 p-2 bg-white/[0.03] rounded-xl">
@@ -373,7 +373,7 @@ export default function PainelGabinetePage() {
                   <button
                     onClick={() => window.open(`/colaboradores?gabineteId=${id}`, "_blank")}
                     className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 transition-all"
-                    title="Criar colaborador neste gabinete"
+                    title="Criar militante neste gabinete"
                   >
                     <UserPlus size={12} /> Colab.
                   </button>
@@ -472,7 +472,7 @@ export default function PainelGabinetePage() {
                   <div className="flex items-center gap-2">
                     <span className="text-white/40">{equipeExpanded.colaboradores ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
                     <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white text-xs font-bold">M</div>
-                    <span className="text-white/80">Colaboradores/Militantes</span>
+                    <span className="text-white/80">Militantes/Militantes</span>
                   </div>
                   <span className="text-emerald-400 font-medium">{colabNoGabinete.length}</span>
                 </button>
@@ -562,7 +562,7 @@ export default function PainelGabinetePage() {
             <div className="space-y-2">
               <Button onClick={() => router.push(`/eleitores?gabinete=${id}`)} className="w-full justify-start text-xs" variant="ghost"><Users size={14} /> Eleitores</Button>
               <Button onClick={() => router.push(`/coordenadores?gabineteId=${id}`)} className="w-full justify-start text-xs" variant="ghost"><Target size={14} /> Coordenadores</Button>
-              <Button onClick={() => router.push(`/colaboradores?gabineteId=${id}`)} className="w-full justify-start text-xs" variant="ghost"><Zap size={14} /> Colaboradores</Button>
+              <Button onClick={() => router.push(`/colaboradores?gabineteId=${id}`)} className="w-full justify-start text-xs" variant="ghost"><Zap size={14} /> Militantes</Button>
               <Button onClick={() => router.push(`/metas?gabinete=${id}`)} className="w-full justify-start text-xs" variant="ghost"><BarChart3 size={14} /> Metas</Button>
               <Button onClick={() => router.push(`/relatorios?gabinete=${id}`)} className="w-full justify-start text-xs" variant="ghost"><Activity size={14} /> Relatórios</Button>
               <Button onClick={() => router.push(`/candidatos?gabinete=${id}`)} className="w-full justify-start text-xs" variant="ghost"><Building2 size={14} /> Candidatos</Button>
