@@ -52,7 +52,8 @@ export function NotificacoesProvider({ children }: { children: React.ReactNode }
           .forEach((c) => {
             const n = c.doc.data() as Notificacao;
             const cfg = { determinacao: "📋", missao: "⚡", alerta: "⚠️", meta: "🎯", prestacao: "✅", sistema: "🔔" };
-            toast(`${cfg[n.tipo] || "🔔"} ${n.titulo}`, { duration: 5000 });
+            const msg = n.origemTipo === "mensagem" || n.origemTipo === "resposta";
+            toast(msg ? `💬 ${n.titulo}: ${n.descricao}` : `${cfg[n.tipo] || "🔔"} ${n.titulo}`, { duration: 5000 });
           });
       }
       primeiroRef.current = false;

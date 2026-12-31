@@ -115,6 +115,7 @@ export default function SolicitacoesPage() {
   async function handleAprovar(s: AppUser) {
     setProcessingId(s.uid);
     setSolicitacoes((prev) => prev.filter((x) => x.uid !== s.uid));
+    const aviso = toast.loading(`Criando o acesso de ${s.nome.split(" ")[0]}…`);
     try {
       // Passo 1: assessor ainda autenticado — marca pendente como aprovado
       await updateDoc(doc(db, "usuarios", s.uid), { status: "aprovado" });
@@ -139,7 +140,7 @@ export default function SolicitacoesPage() {
     } catch (e: any) {
       setSolicitacoes((prev) => [s, ...prev]);
       toast.error(e.code === "auth/email-already-in-use" ? "Email já está em uso por outra conta" : e.message || "Erro ao aprovar");
-    } finally { setProcessingId(null); }
+    } finally { toast.dismiss(aviso); setProcessingId(null); }
   }
 
   async function handleRecusar() {

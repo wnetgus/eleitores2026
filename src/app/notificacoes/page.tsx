@@ -4,20 +4,24 @@ import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, Archive, ExternalLink, X } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
+import toast from "react-hot-toast";
+import { useAuth } from "@/contexts/AuthContext";
 import { useNotificacoes } from "@/contexts/NotificacoesContext";
-import { Notificacao, TIPO_CONFIG, PRIO_COR, NotifTipo, tempoRelativo } from "@/lib/notificacoes";
+import { Notificacao, TIPO_CONFIG, criarNotificacao, NotifTipo, tempoRelativo } from "@/lib/notificacoes";
+
+const RESPOSTAS = ["Recebido, pode deixar", "Já está feito", "Preciso de ajuda"];
 
 type Filtro = "todos" | "nao_lidas" | NotifTipo;
 
 const FILTROS: { value: Filtro; label: string }[] = [
   { value: "todos",         label: "Todos" },
   { value: "nao_lidas",    label: "Não lidas" },
-  { value: "determinacao", label: "Determinações" },
+  { value: "determinacao", label: "Pedidos" },
   { value: "missao",       label: "Missões" },
   { value: "alerta",       label: "Alertas" },
-  { value: "prestacao",    label: "Prestações" },
+  { value: "prestacao",    label: "Concluídos" },
   { value: "meta",         label: "Metas" },
-  { value: "sistema",      label: "Sistema" },
+  { value: "sistema",      label: "Mensagens" },
 ];
 
 function CardNotificacao({
@@ -25,14 +29,16 @@ function CardNotificacao({
   onLer,
   onArquivar,
   onAbrir,
+  onResponder,
 }: {
   n: Notificacao;
   onLer: () => void;
   onArquivar: () => void;
   onAbrir?: () => void;
+  onResponder: (texto: string) => void;
 }) {
-  const cfg = TIPO_CONFIG[n.tipo];
-  const prioCor = PRIO_COR[n.prioridade];
+  const mensagem = n.origemTipo === "mensagem" || n.origemTipo === "resposta";
+  const cfg = mensagem ? { ...TIPO_CONFIG.prestacao, icon: "💬", label: n.origemTipo === "resposta" ? "Resposta" : "Mensagem" } : TIPO_CONFIG[n.tipo];
 
   return (
     <div
@@ -60,23 +66,23 @@ function CardNotificacao({
             <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${cfg.cor}`}>
               {cfg.label}
             </span>
-            <span className={`text-[10px] font-semibold ${prioCor}`}>
-              {n.prioridade.toUpperCase()}
-            </span>
-            {n.remetenteNome && (
-              <span className="text-[10px] text-white/25">· {n.remetenteNome}</span>
-            )}
+            {!mensagem && n.remetenteNome && <span className="text-xs text-white/50">· {n.remetenteNome}</span>}
           </div>
 
           {/* Conteúdo */}
           <p className={`text-sm font-semibold mb-0.5 ${n.lida ? "text-white/60" : "text-white/90"}`}>
             {n.titulo}
           </p>
-          <p className="text-xs text-white/35 leading-relaxed">{n.descricao}</p>
+          <p className="text-sm text-white/75 leading-relaxed">{n.descricao}</p>
+          {n.origemTipo === "mensagem" && n.origem && !n.lida && (
+            <div className="flex flex-wrap gap-2 mt-3">
+              {RESPOSTAS.map((r) => <button key={r} onClick={() => onResponder(r)} className="text-sm rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-200 px-3 py-2">{r}</button>)}
+            </div>
+          )}
 
           {/* Rodapé */}
           <div className="flex items-center justify-between mt-3">
-            <span className="text-[11px] text-white/20">
+            <span className="text-xs text-white/50">
               {n.criadaEm ? tempoRelativo(n.criadaEm) : ""}
             </span>
             <div className="flex items-center gap-1">
@@ -84,7 +90,7 @@ function CardNotificacao({
                 <button
                   data-testid="btn-abrir-origem"
                   onClick={onAbrir}
-                  className="flex items-center gap-1 text-[11px] text-violet-400 hover:text-violet-300 px-2 py-1 rounded-lg hover:bg-violet-500/10 transition-all"
+                  className="flex items-center gap-1 text-xs text-violet-300 hover:text-violet-300 px-2 py-1 rounded-lg hover:bg-violet-500/10 transition-all"
                 >
                   <ExternalLink size={12} />
                   Abrir
@@ -94,7 +100,7 @@ function CardNotificacao({
                 <button
                   data-testid="btn-marcar-lida"
                   onClick={onLer}
-                  className="flex items-center gap-1 text-[11px] text-white/30 hover:text-white/60 px-2 py-1 rounded-lg hover:bg-white/5 transition-all"
+                  className="flex items-center gap-1 text-xs text-white/60 hover:text-white/60 px-2 py-1 rounded-lg hover:bg-white/5 transition-all"
                 >
                   <CheckCheck size={12} />
                   Lida
@@ -102,8 +108,9 @@ function CardNotificacao({
               )}
               <button
                 data-testid="btn-arquivar-notificacao"
+                aria-label="Arquivar"
                 onClick={onArquivar}
-                className="flex items-center gap-1 text-[11px] text-white/20 hover:text-white/40 px-2 py-1 rounded-lg hover:bg-white/5 transition-all"
+                className="flex items-center gap-1 text-xs text-white/50 hover:text-white/40 px-2 py-1 rounded-lg hover:bg-white/5 transition-all"
               >
                 <Archive size={12} />
               </button>
@@ -117,6 +124,7 @@ function CardNotificacao({
 
 export default function NotificacoesPage() {
   const router = useRouter();
+  const { userData } = useAuth();
   const { notificacoes, naoLidas, marcarLida, marcarTodasLidas, arquivar } = useNotificacoes();
   const [filtro, setFiltro] = useState<Filtro>("todos");
 
@@ -134,6 +142,18 @@ export default function NotificacoesPage() {
     return c;
   }, [notificacoes, naoLidas]);
 
+  async function responder(n: Notificacao, texto: string) {
+    if (!userData || !n.id || !n.origem) return;
+    try {
+      await criarNotificacao({
+        campanhaId: n.campanhaId, usuarioId: n.origem, tipo: "sistema", titulo: userData.nome, descricao: `${texto} (sobre: "${n.descricao}")`,
+        prioridade: "alta", origemTipo: "resposta", origem: userData.uid, remetenteNome: userData.nome,
+      });
+      await marcarLida(n.id);
+      toast.success("Resposta enviada");
+    } catch { toast.error("Não foi possível responder"); }
+  }
+
   async function handleAbrir(n: Notificacao) {
     if (!n.lida && n.id) await marcarLida(n.id);
     if (n.link) router.push(n.link);
@@ -148,7 +168,7 @@ export default function NotificacoesPage() {
             <Bell size={18} className="text-violet-400" />
           </div>
           <div>
-            <h1 className="text-white font-bold text-lg">Notificações</h1>
+            <h1 className="text-white font-bold text-lg">Avisos</h1>
             <p className="text-white/30 text-xs">
               {naoLidas > 0 ? `${naoLidas} não ${naoLidas === 1 ? "lida" : "lidas"}` : "Tudo em dia"}
             </p>
@@ -216,6 +236,7 @@ export default function NotificacoesPage() {
               onLer={() => n.id && marcarLida(n.id)}
               onArquivar={() => n.id && arquivar(n.id)}
               onAbrir={() => handleAbrir(n)}
+              onResponder={(t) => responder(n, t)}
             />
           ))}
         </div>

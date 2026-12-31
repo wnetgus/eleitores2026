@@ -20,6 +20,8 @@ interface Pedido {
 }
 const ESTADO = { pendente: ["Aguardando", "text-amber-300"], em_andamento: ["Em andamento", "text-sky-300"], concluida: ["Feito", "text-emerald-300"] } as const;
 
+const PRONTOS = ["Reativar quem está parado", "Conquistar os indecisos", "Reforçar um bairro", "Trazer novos militantes", "Me mandar um resumo"];
+
 /** O político pede; o assessor responde o que foi feito. */
 export function Pedidos({ userData, equipe }: { userData: AppUser; equipe: AppUser[] }) {
   const cabeca = isPolitico(userData);
@@ -104,6 +106,9 @@ export function Pedidos({ userData, equipe }: { userData: AppUser; equipe: AppUs
       <Modal open={novo} onClose={() => setNovo(false)} title="Pedir à equipe">
         <div className="space-y-4">
           <Input label="O que precisa ser feito?" value={f.assunto} onChange={(e) => setF({ ...f, assunto: e.target.value })} placeholder="Ex.: reforçar a equipe do Salgado" />
+          <div className="flex flex-wrap gap-2">
+            {PRONTOS.map((t) => <button key={t} type="button" aria-pressed={f.assunto === t} onClick={() => setF({ ...f, assunto: t })} className={`text-sm rounded-xl border px-3 py-2 ${f.assunto === t ? "bg-emerald-500/20 border-emerald-400" : "bg-white/5 border-white/10 text-white/80"}`}>{t}</button>)}
+          </div>
           <Select label="Para quem" value={f.para || destinos[0]?.uid} onChange={(e) => setF({ ...f, para: e.target.value })} options={destinos.map((d) => ({ value: d.uid, label: d.nome }))} />
           <Select label="Prazo" value={f.dias} onChange={(e) => setF({ ...f, dias: e.target.value || "7" })} options={[["1", "Amanhã"], ["3", "3 dias"], ["7", "1 semana"], ["15", "15 dias"], ["30", "1 mês"]].map(([value, label]) => ({ value, label }))} />
           <Button data-testid="btn-enviar-determinacao" onClick={enviar} loading={enviando} className="w-full">Enviar pedido</Button>

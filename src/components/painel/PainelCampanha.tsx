@@ -124,7 +124,7 @@ export function PainelCampanha({ userData }: { userData: AppUser }) {
       </div>
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">
-        <Bloco titulo={coord ? "Seus militantes" : "Quem está trabalhando"} acao={<Ver href="/equipe">Equipe</Ver>}>
+        <Bloco titulo={coord ? "Seus militantes" : "Quem está trabalhando"} acao={<span className="flex gap-4"><Ver href="/equipe?mensagem=1">Mensagem</Ver><Ver href="/equipe">Equipe</Ver></span>}>
           <div className="grid grid-cols-4 gap-2 mb-3">
             {(Object.keys(SITUACOES) as Situacao[]).map((s) => (
               <button key={s} title={SITUACOES[s].ajuda} aria-pressed={filtro === s} onClick={() => setFiltro(filtro === s ? "" : s)}

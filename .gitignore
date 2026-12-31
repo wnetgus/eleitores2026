@@ -43,3 +43,8 @@ next-env.d.ts
 .vercel
 
 certificates
+
+# senhas dos cenários e cópias do banco: nunca vão ao GitHub
+acessos-*.txt
+/backups/
+*-debug.log

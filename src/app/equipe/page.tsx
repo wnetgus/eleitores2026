@@ -7,8 +7,9 @@ import { ChevronDown } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCampanha } from "@/hooks/useCampanha";
 import { haQuanto, Membro, montarEquipe, Situacao, SITUACOES } from "@/lib/painel";
-import { isColaborador, isCoordenador } from "@/lib/permissions";
+import { isColaborador, isCoordenador, isSuperOrMaster } from "@/lib/permissions";
 import { AdicionarPessoa, funcoesQueCria } from "@/components/painel/AdicionarPessoa";
+import { MensagemRapida } from "@/components/painel/MensagemRapida";
 import { BotaoWhats, Bloco, Carregando, Falhou, n, Selo } from "@/components/painel/pecas";
 
 const simples = (t = "") => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -49,6 +50,7 @@ function Equipe() {
   const inicial = params.get("situacao");
   const [adicionando, setAdicionando] = useState(!!params.get("novo"));
   const [filtro, setFiltro] = useState<Situacao[]>(inicial === "parados" ? ["parado", "nunca"] : []);
+  const [mensagem, setMensagem] = useState(!!params.get("mensagem"));
   const [busca, setBusca] = useState("");
   const time = useMemo(() => montarEquipe(eleitores, equipe), [eleitores, equipe]);
 
@@ -68,12 +70,15 @@ function Equipe() {
 
   return (
     <div className="max-w-3xl mx-auto space-y-4 animate-in">
-      <header className="flex items-end justify-between gap-3">
+      <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Equipe</h1>
           <p className="text-sm text-white/55 mt-0.5">{[!isCoordenador(userData) && time.assessores.length && `${time.assessores.length} assessores`, !isCoordenador(userData) && `${time.coordenadores.length} coordenadores`, `${time.militantes.length} militantes`].filter(Boolean).join(" · ")}</p>
         </div>
+        <div className="flex gap-2">
+        {!isSuperOrMaster(userData) && <button onClick={() => setMensagem(true)} className="h-11 px-4 rounded-xl bg-white/8 border border-white/12 text-sm font-semibold">Mensagem</button>}
         {funcoesQueCria(userData).length > 0 && <button onClick={() => setAdicionando(true)} className="h-11 px-4 rounded-xl bg-emerald-600 text-sm font-semibold whitespace-nowrap">+ {isCoordenador(userData) ? "Militante" : "Pessoa"}</button>}
+        </div>
       </header>
       <input type="search" aria-label="Buscar na equipe" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome ou bairro" className="w-full h-12 rounded-2xl bg-white/5 border border-white/10 px-4 placeholder:text-white/40 focus:outline-none focus:border-emerald-400" />
       <div className="grid grid-cols-4 gap-2">
@@ -90,6 +95,7 @@ function Equipe() {
           {!lista.length && <li className="py-4 text-sm text-white/55">Ninguém aqui.</li>}
         </ul>
       </Bloco>
+      {mensagem && <MensagemRapida eu={userData} time={time} equipe={equipe} onClose={() => setMensagem(false)} />}
       {adicionando && <AdicionarPessoa eu={userData} equipe={equipe} inicial={params.get("novo")} onClose={() => setAdicionando(false)} />}
       <p className="text-xs text-white/45">+ cadastros em 7 dias / total. Cadastrando: até 3 dias. Devagar: 4 a 7 dias. Parado: mais de 7 dias.</p>
     </div>
