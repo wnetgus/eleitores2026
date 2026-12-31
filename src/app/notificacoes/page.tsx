@@ -3,7 +3,8 @@
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, Archive, ExternalLink, X } from "lucide-react";
-import { GlassCard } from "@/components/ui/GlassCard";
+import { Vazio } from "@/components/painel/pecas";
+import { comFuncao } from "@/lib/cargos";
 import toast from "react-hot-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotificacoes } from "@/contexts/NotificacoesContext";
@@ -37,8 +38,8 @@ function CardNotificacao({
   onAbrir?: () => void;
   onResponder: (texto: string) => void;
 }) {
-  const mensagem = n.origemTipo === "mensagem" || n.origemTipo === "resposta";
-  const cfg = mensagem ? { ...TIPO_CONFIG.prestacao, icon: "💬", label: n.origemTipo === "resposta" ? "Resposta" : "Mensagem" } : TIPO_CONFIG[n.tipo];
+  const mensagem = ["mensagem", "resposta", "recado"].includes(n.origemTipo || "");
+  const cfg = mensagem ? { ...TIPO_CONFIG.prestacao, icon: "💬", label: n.origemTipo === "resposta" ? "Resposta" : n.origemTipo === "recado" ? "Recado a toda a equipe" : "Mensagem" } : TIPO_CONFIG[n.tipo];
 
   return (
     <div
@@ -46,12 +47,12 @@ function CardNotificacao({
       className={`relative p-4 rounded-2xl border transition-all
         ${n.lida
           ? "bg-white/2 border-white/5"
-          : "bg-white/5 border-violet-500/15 shadow-sm shadow-violet-500/5"
+          : "bg-white/5 border-emerald-500/15 shadow-sm shadow-emerald-500/5"
         }`}
     >
       {/* Ponto não lida */}
       {!n.lida && (
-        <span className="absolute top-4 right-4 w-2 h-2 rounded-full bg-violet-400" />
+        <span className="absolute top-4 right-4 w-2 h-2 rounded-full bg-emerald-400" />
       )}
 
       <div className="flex items-start gap-3">
@@ -70,7 +71,7 @@ function CardNotificacao({
           </div>
 
           {/* Conteúdo */}
-          <p className={`text-sm font-semibold mb-0.5 ${n.lida ? "text-white/60" : "text-white/90"}`}>
+          <p className={`text-sm font-semibold mb-0.5 ${n.lida ? "text-white/70" : "text-white"}`}>
             {n.titulo}
           </p>
           <p className="text-sm text-white/75 leading-relaxed">{n.descricao}</p>
@@ -90,7 +91,7 @@ function CardNotificacao({
                 <button
                   data-testid="btn-abrir-origem"
                   onClick={onAbrir}
-                  className="flex items-center gap-1 text-xs text-violet-300 hover:text-violet-300 px-2 py-1 rounded-lg hover:bg-violet-500/10 transition-all"
+                  className="flex items-center gap-1 text-xs text-emerald-300 hover:text-emerald-300 px-2 py-1 rounded-lg hover:bg-emerald-500/10 transition-all"
                 >
                   <ExternalLink size={12} />
                   Abrir
@@ -100,7 +101,7 @@ function CardNotificacao({
                 <button
                   data-testid="btn-marcar-lida"
                   onClick={onLer}
-                  className="flex items-center gap-1 text-xs text-white/60 hover:text-white/60 px-2 py-1 rounded-lg hover:bg-white/5 transition-all"
+                  className="flex items-center gap-1 text-xs text-white/60 hover:text-white px-2 py-1 rounded-lg hover:bg-white/5 transition-all"
                 >
                   <CheckCheck size={12} />
                   Lida
@@ -146,8 +147,8 @@ export default function NotificacoesPage() {
     if (!userData || !n.id || !n.origem) return;
     try {
       await criarNotificacao({
-        campanhaId: n.campanhaId, usuarioId: n.origem, tipo: "sistema", titulo: userData.nome, descricao: `${texto} (sobre: "${n.descricao}")`,
-        prioridade: "alta", origemTipo: "resposta", origem: userData.uid, remetenteNome: userData.nome,
+        campanhaId: n.campanhaId, usuarioId: n.origem, tipo: "sistema", titulo: comFuncao(userData), descricao: `${texto} (sobre: "${n.descricao}")`,
+        prioridade: "alta", origemTipo: "resposta", origem: userData.uid, remetenteNome: comFuncao(userData),
       });
       await marcarLida(n.id);
       toast.success("Resposta enviada");
@@ -164,12 +165,12 @@ export default function NotificacoesPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-500/25 flex items-center justify-center">
-            <Bell size={18} className="text-violet-400" />
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center">
+            <Bell size={18} className="text-emerald-400" />
           </div>
           <div>
-            <h1 className="text-white font-bold text-lg">Avisos</h1>
-            <p className="text-white/30 text-xs">
+            <h1 className="text-white font-bold text-2xl">Avisos</h1>
+            <p className="text-white/55 text-sm">
               {naoLidas > 0 ? `${naoLidas} não ${naoLidas === 1 ? "lida" : "lidas"}` : "Tudo em dia"}
             </p>
           </div>
@@ -196,13 +197,13 @@ export default function NotificacoesPage() {
               onClick={() => setFiltro(f.value)}
               className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all
                 ${filtro === f.value
-                  ? "bg-violet-500/20 border-violet-500/40 text-violet-200"
-                  : "bg-white/4 border-white/8 text-white/40 hover:text-white/60"
+                  ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-200"
+                  : "bg-white/4 border-white/8 text-white/65 hover:text-white"
                 }`}
             >
               {f.label}
               {cnt > 0 && (
-                <span className={`text-[10px] px-1 rounded-full ${filtro === f.value ? "bg-violet-500/30 text-violet-200" : "bg-white/8 text-white/30"}`}>
+                <span className={`text-[10px] px-1 rounded-full ${filtro === f.value ? "bg-emerald-500/30 text-emerald-200" : "bg-white/8 text-white/30"}`}>
                   {cnt}
                 </span>
               )}
@@ -213,20 +214,10 @@ export default function NotificacoesPage() {
 
       {/* Lista */}
       {lista.length === 0 ? (
-        <GlassCard className="py-16 text-center">
-          <Bell size={32} className="text-white/10 mx-auto mb-3" />
-          <p className="text-white/25 font-medium">
-            {filtro === "nao_lidas" ? "Tudo lido — nenhuma notificação pendente" : "Nenhuma notificação"}
-          </p>
-          {filtro === "todos" && (
-            <p className="text-white/15 text-xs mt-1">Você está em dia</p>
-          )}
-          {filtro !== "todos" && (
-            <button onClick={() => setFiltro("todos")} className="mt-3 text-xs text-violet-400 hover:text-violet-300 flex items-center gap-1 mx-auto">
-              <X size={12} /> Limpar filtro
-            </button>
-          )}
-        </GlassCard>
+        <Vazio icone={<Bell size={26} />} titulo={filtro === "todos" ? "Tudo em dia" : filtro === "nao_lidas" ? "Você já leu tudo" : "Nenhum aviso deste tipo"}>
+          {filtro === "todos" ? "Quando a equipe responder ou concluir um pedido seu, você fica sabendo aqui."
+            : <button onClick={() => setFiltro("todos")} className="inline-flex items-center gap-1 text-emerald-300 font-medium"><X size={14} /> Ver todos os avisos</button>}
+        </Vazio>
       ) : (
         <div className="space-y-2">
           {lista.map((n) => (
@@ -243,7 +234,7 @@ export default function NotificacoesPage() {
       )}
 
       {notificacoes.length >= 50 && (
-        <p className="text-center text-xs text-white/20">Exibindo as 50 notificações mais recentes</p>
+        <p className="text-center text-xs text-white/50">Mostrando os 50 avisos mais recentes</p>
       )}
     </div>
   );

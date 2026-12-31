@@ -9,7 +9,10 @@ import { useCampanha } from "@/hooks/useCampanha";
 import { apurar, diasAte, montarDisputas, proximaEleicao } from "@/lib/pesquisa";
 import { haQuanto, Membro, montarEquipe, porDia, Situacao, SITUACOES } from "@/lib/painel";
 import { isAssessorExecutivo, isAssessorOuExecutivo, isCoordenador, isPolitico } from "@/lib/permissions";
-import { BotaoWhats, Bloco, Carregando, Dias, Falhou, Meta, n, saudacao, Selo, Votos } from "./pecas";
+import { BotaoWhats, Bloco, Carregando, Dias, Falhou, Meta, n, Nome, saudacao, Selo, Votos } from "./pecas";
+import { falaCom, funcaoDe } from "@/lib/cargos";
+import { montarLugares, nomesLugar } from "@/lib/lugares";
+import { Guia } from "./Guia";
 import { Pedidos } from "./Pedidos";
 
 const Ver = ({ href, children }: { href: string; children: React.ReactNode }) => (
@@ -28,21 +31,8 @@ export function PainelCampanha({ userData }: { userData: AppUser }) {
   const disputa = useMemo(() => montarDisputas(userData, candidatos).find((d) => d.nossa)!, [userData, candidatos]);
   const resultado = useMemo(() => apurar(eleitores, disputa), [eleitores, disputa]);
   const serie = useMemo(() => porDia(eleitores), [eleitores]);
-  const bairros = useMemo(() => {
-    const m = new Map<string, { nome: string; total: number; fortes: number; semana: number }>();
-    const cidades = new Set(eleitores.map((e) => e.cidade).filter(Boolean));
-    const semana = Date.now() - 7 * 86400000;
-    for (const e of eleitores) {
-      const nome = cidades.size > 1 ? [e.bairro || "Sem bairro", e.cidade].filter(Boolean).join(", ") : e.bairro || "Sem bairro";
-      const b = m.get(nome) || { nome, total: 0, fortes: 0, semana: 0 };
-      b.total++;
-      if (e.grauApoio === "forte") b.fortes++;
-      const t = e.criadoEm as unknown as { toMillis?: () => number };
-      if ((t?.toMillis?.() ?? 0) >= semana) b.semana++;
-      m.set(nome, b);
-    }
-    return [...m.values()].sort((a, b) => b.total - a.total);
-  }, [eleitores]);
+  const nomes = nomesLugar(userData);
+  const bairros = useMemo(() => montarLugares(userData, eleitores, equipe, time).filter((l) => l.total > 0), [userData, eleitores, equipe, time]);
 
   if (carregando) return <Carregando />;
   if (erro) return <Falhou />;
@@ -54,18 +44,20 @@ export function PainelCampanha({ userData }: { userData: AppUser }) {
   const meta = campanhaToda ? userData.metaEleitoral || 0 : coord ? (userData.metaPadraoEquipe || 0) * time.militantes.length : 0;
   const pendentes = equipe.filter((u) => u.status === "pendente").length;
 
-  // Quem o nível acima acompanha: o coordenador vê militantes; os demais veem coordenadores
-  const linhas: Membro[] = coord || filtro ? time.militantes.filter((m) => !filtro || m.situacao === filtro) : time.coordenadores;
+  // Cada um acompanha o nível logo abaixo
+  const verAssessores = campanhaToda && time.assessores.length > 0;
+  const linhas: Membro[] = coord || filtro ? time.militantes.filter((m) => !filtro || m.situacao === filtro) : verAssessores ? time.assessores : time.coordenadores;
   const semMilitante = time.coordenadores.filter((c) => !c.equipe.length);
   const parados = time.militantes.filter((m) => m.situacao === "parado" || m.situacao === "nunca");
-  const bairroFraco = bairros.filter((b) => b.total >= 5).sort((a, b) => a.fortes / a.total - b.fortes / b.total)[0];
+  const bairroFraco = bairros.filter((b) => b.total >= 5).sort((a, b) => a.pct - b.pct)[0];
+  const cuida = !coord && bairroFraco?.coordenadores[0]?.u.nome;
 
   const atencao: { texto: string; href: string }[] = [];
   if (pendentes && isAssessorOuExecutivo(userData)) atencao.push({ texto: `${pendentes} militante${pendentes > 1 ? "s" : ""} esperando sua aprovação`, href: "/solicitacoes" });
-  if (parados.length) atencao.push({ texto: parados.length === 1 ? `${parados[0].u.nome} não está cadastrando` : `${parados.length} de ${time.militantes.length} militantes não estão cadastrando`, href: "/equipe?situacao=parados" });
-  if (!coord && semMilitante.length) atencao.push({ texto: semMilitante.length === 1 ? `${semMilitante[0].u.nome} ainda não tem militantes` : `${semMilitante.length} coordenadores ainda não têm militantes`, href: "/equipe" });
+  if (parados.length) atencao.push({ texto: parados.length === 1 ? `${parados[0].u.nome}, militante, não está cadastrando` : `${parados.length} de ${time.militantes.length} militantes não estão cadastrando`, href: "/equipe?situacao=parados" });
+  if (!coord && semMilitante.length) atencao.push({ texto: semMilitante.length === 1 ? `${semMilitante[0].u.nome}, coordenador, ainda não tem militantes` : `${semMilitante.length} coordenadores ainda não têm militantes`, href: "/equipe" });
   if (anterior >= 5 && semana < anterior * 0.7) atencao.push({ texto: `O ritmo caiu: ${semana} cadastros nesta semana, ${anterior} na anterior`, href: "/equipe" });
-  if (bairroFraco && bairroFraco.fortes / bairroFraco.total < 0.35 && bairros.length > 1) atencao.push({ texto: `${bairroFraco.nome} é o bairro com menos apoio forte (${Math.round((bairroFraco.fortes / bairroFraco.total) * 100)}%)`, href: "/pesquisa" });
+  if (bairroFraco && bairroFraco.pct < 35 && bairros.length > 1) atencao.push({ texto: `${bairroFraco.nome} é ${nomes.um === "cidade" ? "a cidade" : "o bairro"} com menos voto forte: ${bairroFraco.pct}%${cuida ? `. Coordenação: ${cuida}` : ""}`, href: coord ? "/pesquisa" : "/bairros" });
   if (indecisos) atencao.push({ texto: `${n(indecisos)} indecisos para conquistar`, href: "/eleitores?grau=indeciso" });
 
   // Campanha nova: só mostra o que ainda falta para a equipe ir à rua
@@ -84,6 +76,7 @@ export function PainelCampanha({ userData }: { userData: AppUser }) {
           <p className="text-sm text-white/55 mt-0.5">{coord ? "Sua equipe hoje" : campanhaToda ? userData.gabineteNome : "Sua região hoje"}</p>
         </div>
         <p className="text-sm text-white/55"><b className="text-white">{n(diasAte(eleicao))} dias</b> para a eleição de {eleicao.getFullYear()}</p>
+        <Guia roteiro={isPolitico(userData) ? "politico" : coord ? "coordenador" : "assessor"} />
       </header>
 
       {passos.length > 0 && (
@@ -95,7 +88,7 @@ export function PainelCampanha({ userData }: { userData: AppUser }) {
       )}
 
       <div className="grid lg:grid-cols-3 gap-4 items-start">
-        <section className="lg:col-span-2 rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/15 to-transparent p-5">
+        <section data-guia="numero" className="lg:col-span-2 rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/15 to-transparent p-5">
           <div className="grid sm:grid-cols-2 gap-5 items-end">
             <div>
               <p className="text-sm text-white/65">Eleitores cadastrados</p>
@@ -112,7 +105,7 @@ export function PainelCampanha({ userData }: { userData: AppUser }) {
           </dl>
         </section>
 
-        <Bloco titulo="Precisa de atenção">
+        <Bloco guia="atencao" titulo="Precisa de atenção">
           {atencao.length ? (
             <ul className="-my-2 divide-y divide-white/8">
               {atencao.slice(0, 5).map((a) => (
@@ -124,7 +117,8 @@ export function PainelCampanha({ userData }: { userData: AppUser }) {
       </div>
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">
-        <Bloco titulo={coord ? "Seus militantes" : "Quem está trabalhando"} acao={<span className="flex gap-4"><Ver href="/equipe?mensagem=1">Mensagem</Ver><Ver href="/equipe">Equipe</Ver></span>}>
+        <Bloco guia="trabalho" titulo={coord ? "Seus militantes" : "Quem está trabalhando"} acao={<span className="flex gap-4"><Ver href="/equipe?mensagem=1">Mensagem</Ver><Ver href="/equipe">Equipe</Ver></span>}>
+          <p className="text-sm text-white/65 mb-2.5">{time.militantes.length === 1 ? "1 militante" : `${time.militantes.length} militantes`} na rua. Toque para ver quem são:</p>
           <div className="grid grid-cols-4 gap-2 mb-3">
             {(Object.keys(SITUACOES) as Situacao[]).map((s) => (
               <button key={s} title={SITUACOES[s].ajuda} aria-pressed={filtro === s} onClick={() => setFiltro(filtro === s ? "" : s)}
@@ -134,16 +128,16 @@ export function PainelCampanha({ userData }: { userData: AppUser }) {
               </button>
             ))}
           </div>
-          <p className="text-xs text-white/45 mb-1">{coord || filtro ? "Militantes" : "Coordenadores"}, do que mais cadastrou na semana para o que menos</p>
+          <p className="text-sm font-semibold text-white/85 mt-4">{filtro ? `Militantes: ${SITUACOES[filtro].nome.toLowerCase()}` : coord ? "Seus militantes" : verAssessores ? "Seus assessores" : "Seus coordenadores"}</p>
           <ul className="divide-y divide-white/8">
             {linhas.slice(0, coord ? 12 : 6).map((m) => (
               <li key={m.u.uid} className="flex items-center gap-3 py-2.5">
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-white truncate">{m.u.nome}</p>
-                  <p className="text-xs text-white/50">{haQuanto(m.ultimo)}</p>
+                  <p className="text-sm font-medium text-white"><Nome nome={m.u.nome} funcao={funcaoDe(m.u)} extra={m.u.role === "assessor" ? undefined : m.u.bairro} /></p>
+                  <p className="text-xs text-white/55 mt-0.5">{haQuanto(m.ultimo)}</p>
                 </div>
-                <div className="text-right"><p className="text-sm tabular-nums"><b>+{m.semana}</b> <span className="text-white/45">/ {n(m.total)}</span></p><Selo s={m.situacao} /></div>
-                <BotaoWhats telefone={m.u.telefone} nome={m.u.nome} />
+                <div className="text-right"><p className="text-sm tabular-nums whitespace-nowrap"><b>{n(m.semana)}</b> <span className="text-white/55">na semana</span></p><Selo s={m.situacao} /></div>
+                {falaCom(userData, m.u) && <BotaoWhats telefone={m.u.telefone} nome={m.u.nome} />}
               </li>
             ))}
             {!linhas.length && <li className="py-3 text-sm text-white/55">{filtro ? "Ninguém nesta situação." : coord ? <>Você ainda não tem militantes. <Link href="/colaboradores" className="text-emerald-300">Indicar o primeiro</Link></> : "Nenhum coordenador ainda."}</li>}
@@ -151,17 +145,17 @@ export function PainelCampanha({ userData }: { userData: AppUser }) {
         </Bloco>
 
         <div className="space-y-4">
-          <Bloco titulo={`Pesquisa para ${disputa.nome.toLowerCase()}`} acao={<Ver href="/pesquisa">Detalhes</Ver>}>
+          <Bloco guia="pesquisa" titulo={`Pesquisa para ${disputa.nome.toLowerCase()}`} acao={<Ver href="/pesquisa">Detalhes</Ver>}>
             {resultado.respostas ? (
               <><Votos linhas={resultado.linhas} max={5} /><p className="text-xs text-white/45 mt-4">{n(resultado.respostas)} responderam{resultado.semResposta ? ` · ${n(resultado.semResposta)} sem resposta` : ""}</p></>
             ) : <p className="text-sm text-white/60">Nenhuma resposta ainda. Os votos aparecem aqui conforme os militantes cadastram.</p>}
           </Bloco>
-          <Bloco titulo="Bairros" acao={<Ver href="/pesquisa">Todos</Ver>}>
+          <Bloco guia="bairros" titulo={nomes.titulo} acao={<Ver href={coord ? "/pesquisa" : "/bairros"}>Todos</Ver>}>
             <ul className="space-y-3">
               {bairros.slice(0, 5).map((b) => (
                 <li key={b.nome}>
-                  <div className="flex justify-between gap-3 text-sm mb-1.5"><span className="truncate">{b.nome}</span><span className="tabular-nums text-white/60 whitespace-nowrap"><b className="text-white">{n(b.total)}</b> · {Math.round((b.fortes / b.total) * 100)}% forte</span></div>
-                  <div className="h-2 rounded-full bg-white/8 overflow-hidden" style={{ width: `${Math.max(12, (b.total / bairros[0].total) * 100)}%` }}><div className="h-full bg-emerald-400" style={{ width: `${(b.fortes / b.total) * 100}%` }} /></div>
+                  <div className="flex justify-between gap-3 text-sm mb-1.5"><span className="truncate">{b.nome}</span><span className="tabular-nums text-white/60 whitespace-nowrap"><b className="text-white">{n(b.total)}</b> · {b.pct}% forte</span></div>
+                  <div className="h-2 rounded-full bg-white/8 overflow-hidden" style={{ width: `${Math.max(12, (b.total / bairros[0].total) * 100)}%` }}><div className="h-full bg-emerald-400" style={{ width: `${b.pct}%` }} /></div>
                 </li>
               ))}
               {!bairros.length && <li className="text-sm text-white/60">Ainda não há cadastros.</li>}
@@ -169,7 +163,7 @@ export function PainelCampanha({ userData }: { userData: AppUser }) {
           </Bloco>
         </div>
       </div>
-      {!coord && <Pedidos userData={userData} equipe={equipe} />}
+      <Pedidos userData={userData} equipe={equipe} />
     </div>
   );
 }

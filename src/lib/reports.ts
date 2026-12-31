@@ -174,7 +174,7 @@ export function exportPDFPremium(eleitores: Eleitor[], titulo: string, party?: s
     doc.setFontSize(7);
     doc.text(e.nomeCompleto, 16, yt + 4.5);
     doc.text(e.telefone || "-", 58, yt + 4.5);
-    doc.text(`${e.tipoDocumento?.toUpperCase()}: ${e.documento}`, 88, yt + 4.5);
+    doc.text(e.documento ? `${(e.tipoDocumento || "doc").toUpperCase()}: ${e.documento}` : "-", 88, yt + 4.5);
     doc.text(e.grauApoio, 124, yt + 4.5, { align: "center" });
     doc.text(e.voto || "-", 150, yt + 4.5);
     doc.text(e.colaboradorNome, 180, yt + 4.5);

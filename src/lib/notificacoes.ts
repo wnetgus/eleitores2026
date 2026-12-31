@@ -96,12 +96,12 @@ export function tempoRelativo(ts: Timestamp): string {
 }
 
 export const TIPO_CONFIG: Record<NotifTipo, { icon: string; cor: string; label: string }> = {
-  determinacao: { icon: "📋", cor: "text-violet-400 bg-violet-500/10 border-violet-500/20", label: "Determinação" },
+  determinacao: { icon: "📋", cor: "text-violet-400 bg-violet-500/10 border-violet-500/20", label: "Pedido" },
   missao:       { icon: "⚡", cor: "text-blue-400 bg-blue-500/10 border-blue-500/20",       label: "Missão" },
   alerta:       { icon: "⚠️", cor: "text-amber-400 bg-amber-500/10 border-amber-500/20",   label: "Alerta" },
   meta:         { icon: "🎯", cor: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20", label: "Meta" },
-  prestacao:    { icon: "✅", cor: "text-green-400 bg-green-500/10 border-green-500/20",    label: "Prestação" },
-  sistema:      { icon: "🔔", cor: "text-white/40 bg-white/5 border-white/10",              label: "Sistema" },
+  prestacao:    { icon: "✅", cor: "text-green-400 bg-green-500/10 border-green-500/20",    label: "Concluído" },
+  sistema:      { icon: "🔔", cor: "text-white/40 bg-white/5 border-white/10",              label: "Aviso" },
 };
 
 export const PRIO_COR: Record<NotifPrioridade, string> = {

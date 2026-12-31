@@ -56,6 +56,7 @@ self.addEventListener("fetch", (event) => {
     request.method !== "GET" ||
     request.headers.get("RSC") ||
     url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/guia/") || // áudio pede pedaços do arquivo: não passa pelo cache
     url.hostname.includes("firestore.googleapis.com") ||
     url.hostname.includes("firebase") ||
     url.hostname.includes("identitytoolkit") ||

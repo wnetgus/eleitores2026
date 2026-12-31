@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { User, onAuthStateChanged, signOut } from "firebase/auth";
 import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
@@ -10,6 +10,8 @@ interface AuthContextType {
   user: User | null;
   userData: AppUser | null;
   loading: boolean;
+  /** Reflete na hora uma mudança já gravada (ex.: meta da campanha) */
+  atualizar: (p: Partial<AppUser>) => void;
 }
 
 // Completa o perfil com os dados da campanha e do superior. Falhar aqui não impede o acesso.
@@ -51,6 +53,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   userData: null,
   loading: true,
+  atualizar: () => {},
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -142,8 +145,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return unsubscribe;
   }, []);
 
+  const atualizar = useCallback((p: Partial<AppUser>) => setUserData((u) => (u ? { ...u, ...p } : u)), []);
+
   return (
-    <AuthContext.Provider value={{ user, userData, loading }}>
+    <AuthContext.Provider value={{ user, userData, loading, atualizar }}>
       {children}
     </AuthContext.Provider>
   );

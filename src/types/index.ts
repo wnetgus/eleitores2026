@@ -163,6 +163,8 @@ export interface Candidato {
   cargo: string;
   /** O candidato desta campanha */
   nosso?: boolean;
+  /** Ocupa o cargo hoje */
+  atual?: boolean;
   ativo: boolean;
   criadoEm: Date;
 }
@@ -269,7 +271,7 @@ export const ROLE_CONFIG: Record<string, { label: string; color: string; border:
     menuTitle: "Meu Mandato",
   },
   assessor_executivo: {
-    label: "Assessor Executivo",
+    label: "Assessor principal",
     color: "from-violet-600 to-violet-800",
     border: "border-violet-500/30",
     bg: "bg-violet-500/10",

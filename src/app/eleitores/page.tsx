@@ -4,7 +4,7 @@ import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { deleteDoc, doc } from "firebase/firestore";
-import { CloudOff, Pencil, Printer, RotateCw, Trash2, UserPlus, X } from "lucide-react";
+import { CloudOff, MessageCircle, Pencil, Printer, RotateCw, Trash2, UserPlus, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCampanha } from "@/hooks/useCampanha";
@@ -12,8 +12,11 @@ import { db } from "@/lib/firebase";
 import { registrarAtividade } from "@/lib/firestore";
 import { gravar } from "@/lib/offline";
 import { montarDisputas, nomeVoto, ultimaPesquisa } from "@/lib/pesquisa";
-import { canDeleteRecords, isColaborador, isPolitico, isSuperOrMaster } from "@/lib/permissions";
+import { canDeleteRecords, isColaborador, isCoordenador, isPolitico, isSuperOrMaster } from "@/lib/permissions";
+import { funcaoDe } from "@/lib/cargos";
+import { montarEquipe } from "@/lib/painel";
 import { formatDateShort } from "@/lib/utils";
+import { MensagemRapida } from "@/components/painel/MensagemRapida";
 import { Eleitor } from "@/types";
 import { EditarEleitorModal } from "@/components/forms/EditarEleitorModal";
 import { GRAUS } from "@/components/forms/PesquisaVotos";
@@ -34,7 +37,8 @@ function Eleitores() {
   const router = useRouter();
   const [busca, setBusca] = useState("");
   const [grau, setGrau] = useState(params.get("grau") || "");
-  const [bairro, setBairro] = useState("");
+  const [bairro, setBairro] = useState(params.get("bairro") || "");
+  const [falar, setFalar] = useState("");
   const [militante, setMilitante] = useState(params.get("militante") || "");
   const [revisitar, setRevisitar] = useState(params.get("revisitar") === "1");
   const [limite, setLimite] = useState(POR_VEZ);
@@ -50,7 +54,7 @@ function Eleitores() {
     const q = simples(busca.trim()), digitos = busca.replace(/\D/g, "");
     return eleitores.filter((e) =>
       (!q || simples(`${e.nomeCompleto} ${e.bairro} ${e.cidade}`).includes(q) || (digitos.length >= 4 && (e.telefone || "").replace(/\D/g, "").includes(digitos))) &&
-      (!grau || e.grauApoio === grau) && (!bairro || e.bairro === bairro) && (!militante || e.colaboradorId === militante) &&
+      (!grau || e.grauApoio === grau) && (!bairro || simples(e.bairro) === simples(bairro)) && (!militante || e.colaboradorId === militante) &&
       (!revisitar || ((e.grauApoio === "indeciso" || e.grauApoio === "medio") && Date.now() - ultimaPesquisa(e).getTime() > DIAS_REVISITA * 86400000)));
   }, [eleitores, busca, grau, bairro, militante, revisitar]);
 
@@ -59,6 +63,8 @@ function Eleitores() {
   if (erro) return <Falhou />;
 
   const soLeitura = isPolitico(userData);
+  const quemE = (uid: string) => { const f = funcaoDe(equipe.find((u) => u.uid === uid)); return f && `, ${f.toLowerCase()}`; };
+  const assessorDe = (e: Eleitor) => equipe.find((u) => u.uid === e.assessorId && u.ativo !== false) || equipe.find((u) => u.role === "assessor_executivo" && u.ativo !== false);
   const meu = isColaborador(userData);
   const filtrando = busca || grau || bairro || militante || revisitar;
   const limpar = () => { setBusca(""); setGrau(""); setBairro(""); setMilitante(""); setRevisitar(false); router.replace("/eleitores"); };
@@ -96,7 +102,7 @@ function Eleitores() {
           <option value="">Todo apoio</option>{GRAUS.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
         </select>
         <select aria-label="Bairro" value={bairro} onChange={(e) => setBairro(e.target.value)} className={seletor} style={{ colorScheme: "dark" }}>
-          <option value="">Todo bairro</option>{bairros.map((b) => <option key={b}>{b}</option>)}
+          <option value="">Todo bairro</option>{bairro && !bairros.includes(bairro) && <option>{bairro}</option>}{bairros.map((b) => <option key={b}>{b}</option>)}
         </select>
         {!meu && (
           <select aria-label="Quem cadastrou" value={militante} onChange={(e) => setMilitante(e.target.value)} className={`${seletor} col-span-2`} style={{ colorScheme: "dark" }}>
@@ -120,11 +126,12 @@ function Eleitores() {
                 </p>
                 <p className="text-xs text-white/45 mt-2">
                   {esperandoEnvio.has(e.id!) ? <span className="text-amber-300 inline-flex items-center gap-1"><CloudOff size={13} /> No aparelho, esperando internet</span>
-                    : <>{!meu && `${e.colaboradorNome || "Sem responsável"} · `}{formatDateShort(ultimaPesquisa(e))}</>}
+                    : <>{!meu && `Cadastrado por ${e.colaboradorNome || "alguém da equipe"}${quemE(e.colaboradorId)} · `}Última conversa em {formatDateShort(ultimaPesquisa(e))}</>}
                 </p>
               </div>
-              <BotaoWhats telefone={e.telefone} nome={e.nomeCompleto} />
+              {(meu || isCoordenador(userData)) && <BotaoWhats telefone={e.telefone} nome={e.nomeCompleto} />}
             </div>
+            {soLeitura && assessorDe(e) && <button data-testid="btn-falar-assessor" onClick={() => setFalar(assessorDe(e)!.uid)} className="flex items-center gap-1.5 mt-2 text-sm font-medium text-emerald-300 text-left"><MessageCircle size={15} className="shrink-0" /> Falar com {assessorDe(e)!.nome}, {funcaoDe(assessorDe(e)).toLowerCase()}</button>}
             {!soLeitura && (
               <div className="flex gap-1 mt-2 -mx-2 -mb-2">
                 <button data-testid="btn-visita" onClick={() => setAberto({ e, modo: "visita" })} className="flex items-center gap-1.5 px-2 text-sm font-medium text-emerald-300"><RotateCw size={15} /> Nova visita</button>
@@ -138,6 +145,7 @@ function Eleitores() {
       {!lista.length && <p className="text-center text-white/55 py-10">{filtrando ? "Ninguém encontrado com esses filtros." : meu ? "Você ainda não cadastrou ninguém." : "Ainda não há cadastros."}</p>}
       {lista.length > limite && <Button variant="secondary" className="w-full" onClick={() => setLimite(limite + POR_VEZ)}>Mostrar mais ({n(lista.length - limite)})</Button>}
 
+      {falar && <MensagemRapida eu={userData} time={montarEquipe(eleitores, equipe)} equipe={equipe} para={falar} onClose={() => setFalar("")} />}
       {aberto && <EditarEleitorModal key={aberto.e.id + aberto.modo} eleitor={aberto.e} modo={aberto.modo} candidatos={candidatos} onClose={() => setAberto(null)} />}
       <Modal open={!!excluir} onClose={() => setExcluir(null)} title="Excluir eleitor?" size="sm">
         <p className="text-sm text-white/70">Os dados de <b className="text-white">{excluir?.nomeCompleto}</b> serão apagados e não poderão ser recuperados.</p>

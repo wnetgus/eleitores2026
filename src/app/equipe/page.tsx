@@ -6,15 +6,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCampanha } from "@/hooks/useCampanha";
+import { comFuncao, falaCom, funcaoDe } from "@/lib/cargos";
 import { haQuanto, Membro, montarEquipe, Situacao, SITUACOES } from "@/lib/painel";
+import { AppUser } from "@/types";
 import { isColaborador, isCoordenador, isSuperOrMaster } from "@/lib/permissions";
 import { AdicionarPessoa, funcoesQueCria } from "@/components/painel/AdicionarPessoa";
 import { MensagemRapida } from "@/components/painel/MensagemRapida";
-import { BotaoWhats, Bloco, Carregando, Falhou, n, Selo } from "@/components/painel/pecas";
+import { BotaoWhats, Bloco, Carregando, Falhou, n, Nome, Selo } from "@/components/painel/pecas";
 
 const simples = (t = "") => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-function Linha({ m, nivel }: { m: Membro; nivel: number }) {
+function Linha({ m, nivel, eu }: { m: Membro; nivel: number; eu: AppUser }) {
   const [aberto, setAberto] = useState(false);
   const militante = m.u.role === "colaborador";
   const trabalhando = m.equipe.filter((e) => e.situacao === "cadastrando").length;
@@ -23,10 +25,10 @@ function Linha({ m, nivel }: { m: Membro; nivel: number }) {
   const conteudo = (
     <>
       <span className="flex-1 min-w-0">
-        <span className="block text-sm font-medium text-white truncate">{m.u.nome}{m.u.bairro && <span className="text-white/45 font-normal"> · {m.u.bairro}</span>}</span>
+        <span className="block text-sm font-medium text-white "><Nome nome={m.u.nome} funcao={funcaoDe(m.u)} extra={m.u.bairro} /></span>
         <span className="block text-xs text-white/50 mt-0.5">{militante ? haQuanto(m.ultimo) : m.equipe.length ? `${trabalhando} de ${m.equipe.length} ${sub} cadastrando` : `ainda sem ${sub}`}</span>
       </span>
-      <span className="text-right shrink-0"><span className="block text-sm tabular-nums"><b>+{m.semana}</b> <span className="text-white/45">/ {n(m.total)}</span></span><Selo s={m.situacao} /></span>
+      <span className="text-right shrink-0"><span className="block text-sm tabular-nums"><b>{n(m.semana)}</b> <span className="text-white/55">na semana</span></span><span className="block text-xs text-white/50 tabular-nums">{n(m.total)} no total</span><Selo s={m.situacao} /></span>
     </>
   );
   return (
@@ -35,9 +37,9 @@ function Linha({ m, nivel }: { m: Membro; nivel: number }) {
         {militante
           ? <Link href={`/eleitores?militante=${m.u.uid}`} className="flex-1 min-w-0 flex items-center gap-3">{conteudo}</Link>
           : <button aria-expanded={aberto} onClick={() => setAberto(!aberto)} className="flex-1 min-w-0 flex items-center gap-3 text-left"><ChevronDown size={17} className={`text-white/45 shrink-0 transition-transform ${aberto ? "" : "-rotate-90"}`} />{conteudo}</button>}
-        <BotaoWhats telefone={m.u.telefone} nome={m.u.nome} texto={m.situacao === "parado" || m.situacao === "nunca" ? `Oi, ${primeiro}! Vi que faz um tempo que você não cadastra. Precisa de alguma ajuda?` : `Oi, ${primeiro}!`} />
+        {falaCom(eu, m.u) && <BotaoWhats telefone={m.u.telefone} nome={m.u.nome} texto={m.situacao === "parado" || m.situacao === "nunca" ? `Oi, ${primeiro}! Vi que faz um tempo que você não cadastra. Precisa de alguma ajuda?` : `Oi, ${primeiro}!`} />}
       </div>
-      {aberto && <ul className="border-t border-white/8 divide-y divide-white/8">{m.equipe.length ? m.equipe.map((e) => <Linha key={e.u.uid} m={e} nivel={nivel + 1} />) : <li className="py-3 text-sm text-white/50" style={{ paddingLeft: (nivel + 2) * 16 }}>Ninguém nesta equipe ainda.</li>}</ul>}
+      {aberto && <ul className="border-t border-white/8 divide-y divide-white/8">{m.equipe.length > 0 && <li className="pt-3 pb-1.5 text-xs font-semibold text-emerald-300/90" style={{ paddingLeft: (nivel + 1) * 16 }}>{sub === "militantes" ? "Militantes" : "Coordenadores"} de {m.u.nome}</li>}{m.equipe.length ? m.equipe.map((e) => <Linha key={e.u.uid} m={e} nivel={nivel + 1} eu={eu} />) : <li className="py-3 text-sm text-white/50" style={{ paddingLeft: (nivel + 2) * 16 }}>Ninguém nesta equipe ainda.</li>}</ul>}
     </li>
   );
 }
@@ -59,6 +61,7 @@ function Equipe() {
   if (carregando) return <Carregando />;
   if (erro) return <Falhou />;
 
+  const chefe = equipe.find((u) => u.role === "assessor_executivo" && u.ativo !== false && u.uid !== userData.uid);
   const q = simples(busca.trim());
   const todos = [...time.assessores, ...time.coordenadores, ...time.militantes];
   const lista = q ? todos.filter((m) => simples(`${m.u.nome} ${m.u.bairro || ""}`).includes(q))
@@ -89,15 +92,20 @@ function Equipe() {
           </button>
         ))}
       </div>
+      {chefe && !q && !filtro.length && (
+        <Bloco className="py-3! border-emerald-500/25!">
+          <div className="flex items-center gap-3"><span className="flex-1 min-w-0 text-sm font-medium"><Nome nome={chefe.nome} funcao={funcaoDe(chefe)} /><span className="block text-xs text-white/50 mt-0.5 font-normal">Comanda os assessores e recebe os pedidos</span></span><BotaoWhats telefone={chefe.telefone} nome={comFuncao(chefe)} /></div>
+        </Bloco>
+      )}
       <Bloco className="py-2!">
         <ul className="divide-y divide-white/8">
-          {lista.map((m) => <Linha key={m.u.uid} m={m} nivel={0} />)}
+          {lista.map((m) => <Linha key={m.u.uid} m={m} nivel={0} eu={userData} />)}
           {!lista.length && <li className="py-4 text-sm text-white/55">Ninguém aqui.</li>}
         </ul>
       </Bloco>
       {mensagem && <MensagemRapida eu={userData} time={time} equipe={equipe} onClose={() => setMensagem(false)} />}
       {adicionando && <AdicionarPessoa eu={userData} equipe={equipe} inicial={params.get("novo")} onClose={() => setAdicionando(false)} />}
-      <p className="text-xs text-white/45">+ cadastros em 7 dias / total. Cadastrando: até 3 dias. Devagar: 4 a 7 dias. Parado: mais de 7 dias.</p>
+      <p className="text-xs text-white/55">Os quatro números contam militantes. Cadastrando: até 3 dias. Devagar: 4 a 7 dias. Parado: mais de 7 dias.</p>
     </div>
   );
 }

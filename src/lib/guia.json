@@ -1,0 +1,120 @@
+{
+  "falas": {
+    "oi-politico": {
+      "alvo": "",
+      "texto": "Oi! Que bom te ver por aqui. Em um minutinho, eu te mostro como está a sua campanha."
+    },
+    "oi-equipe": {
+      "alvo": "",
+      "texto": "Oi! Vou te mostrar o seu painel, bem rapidinho. É por aqui que você acompanha a sua equipe."
+    },
+    "oi-militante": {
+      "alvo": "",
+      "texto": "Oi! Esta é a sua tela. Ela é simples de propósito, pra você usar na rua."
+    },
+    "numero": {
+      "alvo": "numero",
+      "texto": "Olha primeiro pra cá. Este é o total de eleitores cadastrados. Logo embaixo, dá pra ver se a semana foi melhor ou pior que a anterior."
+    },
+    "meta-votos": {
+      "alvo": "numero",
+      "texto": "E essa barra é o caminho até a meta. Ela só conta voto forte. Assim, ninguém se ilude."
+    },
+    "atencao": {
+      "alvo": "atencao",
+      "texto": "Se você só tiver tempo de olhar uma coisa hoje, olha esta. Aqui aparece o que precisa de você. Toque em uma linha, e ela te leva direto pro assunto."
+    },
+    "trabalho": {
+      "alvo": "trabalho",
+      "texto": "Agora, quem está trabalhando de verdade. Verde está cadastrando. Amarelo está devagar. Vermelho parou. E cinza, ainda nem começou."
+    },
+    "whats": {
+      "alvo": "trabalho",
+      "texto": "Quer falar com alguém? O botão ao lado do nome abre o WhatsApp. E em Mensagem, você manda um recado pronto pra equipe inteira."
+    },
+    "militantes": {
+      "alvo": "trabalho",
+      "texto": "Esta é a sua turma. Verde está cadastrando, amarelo está devagar, vermelho parou. Viu alguém parado? Chama no WhatsApp, é só tocar no botão ao lado do nome."
+    },
+    "pesquisa": {
+      "alvo": "pesquisa",
+      "texto": "Aqui está a pesquisa, feita de porta em porta. Repare em quem está indeciso, ou não quis dizer. É ali que ainda dá pra ganhar voto."
+    },
+    "bairros": {
+      "alvo": "bairros",
+      "texto": "E aqui, os bairros. Barra comprida é bairro com muito cadastro. A parte verde é o apoio forte. Muito cadastro e pouco verde? Vale uma visita."
+    },
+    "pedir": {
+      "alvo": "pedidos",
+      "texto": "Precisa de alguma coisa? Peça por aqui. O pedido fica na tela até alguém resolver, e te contar o que foi feito."
+    },
+    "receber": {
+      "alvo": "pedidos",
+      "texto": "Quando chegar um pedido pra você, ele aparece aqui. Toque em Comecei, e depois em Está feito. Quem pediu fica sabendo na hora."
+    },
+    "tchau": {
+      "alvo": "",
+      "texto": "É isso! Agora é com você. Se quiser ouvir de novo, é só tocar no mesmo botão."
+    },
+    "cadastrar": {
+      "alvo": "cadastrar",
+      "texto": "O botão verde é o principal. Conversou com alguém? Toque aqui e cadastre. Funciona até sem internet, viu? Depois ele envia sozinho."
+    },
+    "meus-numeros": {
+      "alvo": "numero",
+      "texto": "Aqui você vê quantas pessoas já cadastrou, e quanto falta pra bater a sua meta."
+    },
+    "revisitar": {
+      "alvo": "revisitar",
+      "texto": "Tem gente que ainda não decidiu. Quando faz tempo que você não conversa com ela, eu te aviso aqui. Vale voltar lá."
+    },
+    "coordenador": {
+      "alvo": "coordenador",
+      "texto": "E se precisar de ajuda, este é o seu coordenador. Toque no botão, e fale com ele no WhatsApp."
+    }
+  },
+  "roteiros": {
+    "politico": [
+      "oi-politico",
+      "numero",
+      "meta-votos",
+      "atencao",
+      "trabalho",
+      "whats",
+      "pesquisa",
+      "bairros",
+      "pedir",
+      "tchau"
+    ],
+    "assessor": [
+      "oi-equipe",
+      "numero",
+      "atencao",
+      "trabalho",
+      "whats",
+      "pesquisa",
+      "bairros",
+      "receber",
+      "tchau"
+    ],
+    "coordenador": [
+      "oi-equipe",
+      "numero",
+      "atencao",
+      "militantes",
+      "pesquisa",
+      "bairros",
+      "receber",
+      "tchau"
+    ],
+    "colaborador": [
+      "oi-militante",
+      "cadastrar",
+      "meus-numeros",
+      "revisitar",
+      "coordenador",
+      "receber",
+      "tchau"
+    ]
+  }
+}

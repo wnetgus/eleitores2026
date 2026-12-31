@@ -13,7 +13,7 @@ export const SEM_CANDIDATO: Record<string, string> = {
 };
 
 const NOMES: Record<string, string> = {
-  vereador: "Vereador", prefeito: "Prefeito", deputado_estadual: "Deputado Estadual",
+  vereador: "Vereador", vereadora: "Vereadora", prefeito: "Prefeito", prefeita: "Prefeita", deputado_estadual: "Deputado Estadual",
   deputado_federal: "Deputado Federal", senador: "Senador", governador: "Governador", presidente: "Presidente",
 };
 export const nomeCargo = (id: string) => NOMES[id] || id.replace(/_/g, " ").replace(/^./, (l) => l.toUpperCase());
@@ -25,7 +25,7 @@ export function normalizarCargo(cargo = ""): string {
     .replace(/^senadora$/, "senador").replace(/^governadora$/, "governador");
 }
 
-export interface Opcao { id: string; nome: string; partido?: string; nosso?: boolean; retirado?: boolean }
+export interface Opcao { id: string; nome: string; partido?: string; nosso?: boolean; retirado?: boolean; atual?: boolean }
 export interface Disputa { cargo: string; nome: string; nossa: boolean; opcoes: Opcao[] }
 
 export function montarDisputas(u: AppUser | null, candidatos: Candidato[]): Disputa[] {
@@ -37,7 +37,7 @@ export function montarDisputas(u: AppUser | null, candidatos: Candidato[]): Disp
     if (!porCargo.has(cargo)) porCargo.set(cargo, []);
     const retirado = c.ativo === false;
     const nosso = !retirado && cargo === nossoCargo && (!!c.nosso || c.nome.trim().toLowerCase() === u?.politicoNome?.trim().toLowerCase());
-    porCargo.get(cargo)!.push({ id: c.id, nome: c.nome, partido: c.partido, nosso, retirado });
+    porCargo.get(cargo)!.push({ id: c.id, nome: c.nome, partido: c.partido, nosso, retirado, atual: !!c.atual });
   }
   const nossa = porCargo.get(nossoCargo)!;
   if (!nossa.some((o) => o.nosso)) nossa.unshift({ id: NOSSO, nome: u?.politicoNome || "Nosso candidato", nosso: true });
@@ -56,7 +56,7 @@ export function nomeVoto(d: Disputa, voto?: string): string {
   return SEM_CANDIDATO[voto] || d.opcoes.find((o) => o.id === voto)?.nome || "Candidato removido";
 }
 
-export interface Linha { id: string; nome: string; partido?: string; nosso: boolean; candidato: boolean; total: number; pct: number }
+export interface Linha { id: string; nome: string; partido?: string; nosso: boolean; candidato: boolean; atual?: boolean; total: number; pct: number }
 
 export function apurar(eleitores: Eleitor[], d: Disputa) {
   const conta = new Map<string, number>();
@@ -71,7 +71,7 @@ export function apurar(eleitores: Eleitor[], d: Disputa) {
   }
   const linhas: Linha[] = [...conta.entries()].map(([id, total]) => {
     const o = d.opcoes.find((x) => x.id === id);
-    return { id, nome: nomeVoto(d, id), partido: o?.partido, nosso: id === idNosso, candidato: !SEM_CANDIDATO[id], total, pct: Math.round((total / respostas) * 100) };
+    return { id, nome: nomeVoto(d, id), partido: o?.partido, nosso: id === idNosso, candidato: !SEM_CANDIDATO[id], atual: o?.atual, total, pct: Math.round((total / respostas) * 100) };
   }).sort((a, b) => Number(b.candidato) - Number(a.candidato) || b.total - a.total);
   return { linhas, respostas, semResposta: eleitores.length - respostas };
 }

@@ -10,8 +10,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useNotificacoes } from "@/contexts/NotificacoesContext";
 import { db } from "@/lib/firebase";
 import { escopoEquipe } from "@/lib/escopo";
-import { nomeCargo, normalizarCargo } from "@/lib/pesquisa";
-import { isAssessorOuExecutivo, isPolitico, isSuperOrMaster } from "@/lib/permissions";
+import { funcaoDe } from "@/lib/cargos";
+import { isAssessorOuExecutivo, isSuperOrMaster } from "@/lib/permissions";
 import { sair } from "@/lib/sessao";
 import { ROLE_CONFIG } from "@/types";
 import { ItemMenu, menuDe } from "./menus";
@@ -40,7 +40,7 @@ export function Sidebar() {
   if (!userData) return null;
 
   const grupos = menuDe(userData);
-  const cargo = isPolitico(userData) ? nomeCargo(normalizarCargo(userData.cargoCampanha) || "politico") : ROLE_CONFIG[userData.role]?.label;
+  const cargo = isSuperOrMaster(userData) ? ROLE_CONFIG[userData.role]?.label : funcaoDe(userData);
   const contador = (href: string) => (href === "/notificacoes" ? naoLidas : href === "/solicitacoes" ? pendentes : 0);
   const ativo = (href: string) => pathname === href;
   const avisosForaDaBarra = !grupos[0].itens.some((i) => i.href === "/notificacoes") ? naoLidas + pendentes : pendentes;

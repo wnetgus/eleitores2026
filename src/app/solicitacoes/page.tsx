@@ -209,7 +209,7 @@ export default function SolicitacoesPage() {
                 </p>
               )}
             <GlassCard key={s.uid} className="p-5">
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                 <div className="flex items-start gap-4 flex-1 min-w-0">
                   <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold text-lg ${
                     s.status === "pendente" ? "bg-amber-500/20 text-amber-400" : "bg-red-500/20 text-red-400"
@@ -218,7 +218,7 @@ export default function SolicitacoesPage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-white font-semibold">{s.nome}</h3>
+                      <h3 className="text-white font-semibold">{s.nome}<span className="text-white/50 font-normal text-sm"> · Militante</span></h3>
                       <Badge variant={s.status === "pendente" ? "warning" : "danger"}>
                         {s.status === "pendente" ? "Pendente" : "Recusado"}
                       </Badge>
@@ -228,24 +228,24 @@ export default function SolicitacoesPage() {
                       <span className="text-sm text-white/50 break-all">{acessoCurto(s.email)}</span>
                     </div>
                     {s.solicitadoPorNome && (
-                      <p className="text-xs text-white/40 mt-1">
-                        Solicitado por: <span className="text-white/60">{s.solicitadoPorNome}</span>
+                      <p className="text-xs text-white/55 mt-1">
+                        Pedido por: <span className="text-white/60">{s.solicitadoPorNome}</span>
                       </p>
                     )}
                     {s.coordenadorId && cadeiaMap[s.coordenadorId] && (
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
                         {cadeiaMap[s.coordenadorId].coordenadorNome && (
-                          <span className="text-white/35">Coord: <span className="text-white/55">{cadeiaMap[s.coordenadorId].coordenadorNome}</span></span>
+                          <span className="text-white/55">Coordenador: <span className="text-white/55">{cadeiaMap[s.coordenadorId].coordenadorNome}</span></span>
                         )}
                         {cadeiaMap[s.coordenadorId].assessorNome && (
-                          <span className="text-white/35">Assessoria: <span className="text-white/55">{cadeiaMap[s.coordenadorId].assessorNome}</span></span>
+                          <span className="text-white/55">Assessor: <span className="text-white/55">{cadeiaMap[s.coordenadorId].assessorNome}</span></span>
                         )}
                         {cadeiaMap[s.coordenadorId].campanhaNome && (
-                          <span className="text-white/35">Campanha: <span className="text-emerald-400/60">{cadeiaMap[s.coordenadorId].campanhaNome}</span></span>
+                          <span className="text-white/55">Campanha: <span className="text-emerald-400/60">{cadeiaMap[s.coordenadorId].campanhaNome}</span></span>
                         )}
                       </div>
                     )}
-                    <p className="text-xs text-white/30 mt-0.5">Criado em: {formatDate(s.criadoEm)}</p>
+                    <p className="text-xs text-white/50 mt-0.5">Criado em: {formatDate(s.criadoEm)}</p>
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-white/50">
                       {s.telefone && <span>📞 {s.telefone}</span>}
                       {s.tipoDocumento && <span>🆔 {s.tipoDocumento.toUpperCase()}: {s.documento}</span>}
@@ -267,7 +267,7 @@ export default function SolicitacoesPage() {
                   </div>
                 </div>
                 {s.status === "pendente" && (
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
                     <Button
                       variant="primary"
                       onClick={() => handleAprovar(s)}

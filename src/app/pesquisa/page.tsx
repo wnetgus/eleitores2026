@@ -6,12 +6,13 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCampanha } from "@/hooks/useCampanha";
 import { apurar, montarDisputas, mudancas } from "@/lib/pesquisa";
 import { isColaborador, isSuperOrMaster } from "@/lib/permissions";
-import { Bloco, Carregando, Falhou, n, Votos } from "@/components/painel/pecas";
+import { Bloco, Carregando, Falhou, n, Nome, Votos } from "@/components/painel/pecas";
+import { porCidade, simples } from "@/lib/lugares";
 import { Eleitor } from "@/types";
 
 export default function PesquisaPage() {
   const { userData } = useAuth();
-  const { eleitores, candidatos, carregando, erro } = useCampanha();
+  const { eleitores, equipe, candidatos, carregando, erro } = useCampanha();
   const router = useRouter();
   const [cargo, setCargo] = useState("");
   const [bairro, setBairro] = useState("");
@@ -24,12 +25,12 @@ export default function PesquisaPage() {
   const bairros = useMemo(() => {
     const m = new Map<string, Eleitor[]>();
     for (const e of eleitores) {
-      const k = [e.bairro || "Sem bairro", e.cidade].filter(Boolean).join(", ");
+      const k = (porCidade(userData) ? e.cidade || "Sem cidade" : e.bairro || "Sem bairro");
       if (!m.has(k)) m.set(k, []);
       m.get(k)!.push(e);
     }
-    return [...m.entries()].map(([nome, lista]) => ({ nome, lista, ...apurar(lista, d) })).sort((a, b) => b.lista.length - a.lista.length);
-  }, [eleitores, d]);
+    return [...m.entries()].map(([nome, lista]) => ({ nome, lista, coord: equipe.find((u) => u.role === "coordenador" && simples((porCidade(userData) ? u.cidade : u.bairro) || "") === simples(nome)), ...apurar(lista, d) })).sort((a, b) => b.lista.length - a.lista.length);
+  }, [eleitores, equipe, d, userData]);
 
   if (!userData || fora) return null;
   if (carregando) return <Carregando />;
@@ -63,9 +64,9 @@ export default function PesquisaPage() {
               </div>
             </Bloco>
           )}
-          <p className="text-xs text-white/45 px-1">Uso interno da campanha. Mostra só quem foi cadastrado pela equipe: não representa a cidade toda e não pode ser divulgada como pesquisa eleitoral.</p>
+          <p className="text-xs text-white/45 px-1">Mostra só quem a equipe cadastrou, não a cidade toda.</p>
         </div>
-        <Bloco titulo="Por bairro">
+        <Bloco titulo={porCidade(userData) ? "Por cidade" : "Por bairro"}>
           <ul className="divide-y divide-white/8 -my-2">
             {bairros.map((b) => {
               const lider = b.linhas.find((l) => l.candidato);
@@ -73,7 +74,8 @@ export default function PesquisaPage() {
               return (
                 <li key={b.nome}>
                   <button aria-pressed={bairro === b.nome} onClick={() => { setBairro(bairro === b.nome ? "" : b.nome); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={`w-full py-3 text-left ${bairro === b.nome ? "text-emerald-300" : ""}`}>
-                    <span className="flex justify-between gap-3 text-sm"><span className="font-medium truncate">{b.nome}</span><span className="text-white/55 tabular-nums whitespace-nowrap">{n(b.lista.length)}</span></span>
+                    <span className="flex justify-between gap-3 text-sm"><span className="font-medium">{b.nome}</span><span className="text-white/55 tabular-nums whitespace-nowrap">{n(b.lista.length)}</span></span>
+                    {b.coord && <Nome className="block text-xs text-white/70 mt-0.5" nome={b.coord.nome} funcao="Coordenador" />}
                     <span className="block text-xs text-white/55 mt-1">{!lider ? "Sem candidato citado" : d.nossa ? <>{nosso ? <><b className="text-emerald-300">{nosso.pct}%</b> conosco</> : "Ninguém conosco ainda"}{!lider.nosso && <> · <span className="text-amber-300">{lider.nome} na frente, {lider.pct}%</span></>}</> : <>{lider.nome} na frente, {lider.pct}%</>}</span>
                   </button>
                 </li>

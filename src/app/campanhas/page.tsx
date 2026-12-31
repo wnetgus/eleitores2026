@@ -28,13 +28,15 @@ const cargosOptions = [
   { value: "deputado_federal", label: "Deputado Federal" },
   { value: "deputado_estadual", label: "Deputado Estadual" },
   { value: "prefeito", label: "Prefeito" },
+  { value: "prefeita", label: "Prefeita" },
   { value: "vice_prefeito", label: "Vice-Prefeito" },
   { value: "vereador", label: "Vereador" },
+  { value: "vereadora", label: "Vereadora" },
 ];
 
 // Nível e ciclo saem do cargo: menos dois campos para preencher
 const doCargo = (cargo: string) =>
-  ["prefeito", "vice_prefeito", "vereador"].includes(cargo) ? { nivelPolitico: "municipal", cicloEleitoral: "municipal_2028" }
+  ["prefeito", "prefeita", "vice_prefeito", "vereador", "vereadora"].includes(cargo) ? { nivelPolitico: "municipal", cicloEleitoral: "municipal_2028" }
     : { nivelPolitico: cargo === "deputado_estadual" || cargo === "governador" ? "estadual" : "federal", cicloEleitoral: "estadual_federal_2030" };
 
 const partidosPrincipais = [
@@ -65,6 +67,8 @@ function getCargoLabel(cargo: string): string {
     deputado_federal: "Dep. Federal",
     deputado_estadual: "Dep. Estadual",
     prefeito: "Prefeito",
+    prefeita: "Prefeita",
+    vereadora: "Vereadora",
     vice_prefeito: "Vice-Prefeito",
     vereador: "Vereador",
   };

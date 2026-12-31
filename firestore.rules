@@ -82,6 +82,15 @@ service cloud.firestore {
              d.get("gabineteId", "") == myCampanha();
     }
 
+    // Pedidos descem um nível: cada um pede a quem comanda
+    function abaixoDeMim(userId) {
+      let d = get(/databases/$(database)/documents/usuarios/$(userId)).data;
+      return isCabeca() ||
+        (isExecutivo() && d.get("role", "") in ["assessor", "coordenador"]) ||
+        (isAssessorReg() && d.get("role", "") == "coordenador" && d.get("assessorId", "") == request.auth.uid) ||
+        (isCoord() && d.get("role", "") == "colaborador" && d.get("coordenadorId", "") == request.auth.uid);
+    }
+
     // ─── campanhas ────────────────────────────────────────────────────────────
     match /campanhas/{id} {
       allow read: if isAuth() && isAtivo() && (
@@ -90,6 +99,10 @@ service cloud.firestore {
           resource.data.get("parentGabineteId", "") == myCampanha()))
       );
       allow write: if isAuth() && isAdmin();
+      // A direção da campanha muda a própria meta de votos, e só ela
+      allow update: if isAuth() && isGestor() && id == myCampanha() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(["metaEleitoral"].toSet()) &&
+        request.resource.data.metaEleitoral is int && request.resource.data.metaEleitoral > 0;
     }
 
     // ─── usuarios ─────────────────────────────────────────────────────────────
@@ -273,7 +286,7 @@ service cloud.firestore {
 
     // ─── determinacoes (Central de Comando Político — Sprint 20) ─────────────
     match /determinacoes/{id} {
-      // Deputado lê as suas; AE lê as destinadas a ele
+      // Só quem pediu e quem recebeu
       allow read: if isAuth() && isAtivo() && (
         isAdmin() ||
         (resource.data.get("campanhaId", "") == myCampanha() && (
@@ -281,22 +294,21 @@ service cloud.firestore {
           resource.data.get("destinatarioId", "") == request.auth.uid
         ))
       );
-      // Apenas o político (deputado) cria
+      // Cada um pede ao nível logo abaixo
       allow create: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          isCabeca() &&
           hasCampanha() &&
           request.resource.data.get("campanhaId", "") == myCampanha() &&
           request.resource.data.get("criadoPorId", "") == request.auth.uid &&
-          recipientInCampanha(request.resource.data.destinatarioId)
+          recipientInCampanha(request.resource.data.destinatarioId) &&
+          abaixoDeMim(request.resource.data.destinatarioId)
         )
       );
-      // AE atualiza apenas campos de execução — assunto/prazo/autoria/destinatário são imutáveis
+      // Quem recebeu atualiza apenas campos de execução — assunto/prazo/autoria/destinatário são imutáveis
       allow update: if isAuth() && isAtivo() && (
         isAdmin() ||
         (
-          (isExecutivo() || isAssessorReg()) &&
           resource.data.get("campanhaId", "") == myCampanha() &&
           resource.data.get("destinatarioId", "") == request.auth.uid &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(

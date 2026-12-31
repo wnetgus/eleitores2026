@@ -260,12 +260,12 @@ export default function AssessoresPage() {
       const tendencia = prev30 > 0 ? Math.round(((recentes30 - prev30) / prev30) * 100) : recentes30 > 0 ? 100 : 0;
 
       const diagnostico = (() => {
-        if (totalEleitores === 0 && meusCoords.length === 0) return "Sem estrutura montada";
-        if (totalEleitores === 0 && meusCoords.length > 0) return "Estrutura sem produção";
+        if (totalEleitores === 0 && meusCoords.length === 0) return "Ainda sem equipe";
+        if (totalEleitores === 0 && meusCoords.length > 0) return "A equipe ainda não cadastrou";
         if (totalEleitores > 0 && recentes30 === 0) return "Sem novos cadastros nos últimos 30 dias";
-        if (totalEleitores > 0 && recentes30 > 0 && tendencia < -25) return "Queda significativa de atividade";
-        if (forca < 15 && totalEleitores >= 10) return "Base pouco consolidada";
-        if (totalEleitores > 0 && recentes30 > 0 && forca >= 30) return "Estrutura completa";
+        if (totalEleitores > 0 && recentes30 > 0 && tendencia < -25) return "O ritmo caiu neste mês";
+        if (forca < 15 && totalEleitores >= 10) return "Ainda pouco voto forte";
+        if (totalEleitores > 0 && recentes30 > 0 && forca >= 30) return "Tudo certo por aqui";
         return null as string | null;
       })();
 
@@ -326,7 +326,7 @@ export default function AssessoresPage() {
           <div className="flex-1">
             <h1 className="text-2xl font-bold text-white">Assessores</h1>
             <p className="text-sm text-amber-400/70">
-              {totalBracos} {totalBracos === 1 ? "braço regional" : "braços regionais"} do mandato
+              {totalBracos} {totalBracos === 1 ? "assessor" : "assessores"}
               {bracosAtivos > 0 && ` · ${bracosAtivos} com atividade nos últimos 30 dias`}
             </p>
           </div>
@@ -391,15 +391,15 @@ export default function AssessoresPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <GlassCard className="p-4 text-center">
             <p className="text-3xl font-bold text-white">{totalBracos}</p>
-            <p className="text-xs text-white/40 mt-1">Braços regionais</p>
+            <p className="text-xs text-white/40 mt-1">Assessores</p>
           </GlassCard>
           <GlassCard className="p-4 text-center">
             <p className="text-3xl font-bold text-amber-400">{bracosAtivos}</p>
-            <p className="text-xs text-white/40 mt-1">Com atividade recente</p>
+            <p className="text-xs text-white/40 mt-1">Cadastraram no mês</p>
           </GlassCard>
           <GlassCard className="p-4 text-center">
             <p className="text-3xl font-bold text-white">{totalEleitoresCobertos.toLocaleString("pt-BR")}</p>
-            <p className="text-xs text-white/40 mt-1">Eleitores cobertos</p>
+            <p className="text-xs text-white/40 mt-1">Eleitores</p>
           </GlassCard>
           <GlassCard className="p-4 text-center">
             <p className="text-3xl font-bold text-white">{totalCoordenadores}</p>
@@ -409,15 +409,15 @@ export default function AssessoresPage() {
 
         {!loading && statsExec.length > 0 && (
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[11px] text-white/20 pr-1 tracking-wide uppercase">Prioridade</span>
+            <span className="text-[11px] text-white/20 pr-1 tracking-wide uppercase">Ver</span>
             {(
               [
-                { key: "forca",       label: "Mais Fortes"    },
-                { key: "criticos",    label: "Críticos"        },
-                { key: "crescimento", label: "Crescimento"     },
-                { key: "estagnados",  label: "Estagnados"      },
-                { key: "sem-base",    label: "Sem Base"        },
-                { key: "sem-coord",   label: "Estrutura Incompleta" },
+                { key: "forca",       label: "Mais fortes"    },
+                { key: "criticos",    label: "Precisam de atenção"        },
+                { key: "crescimento", label: "Crescendo"     },
+                { key: "estagnados",  label: "Parados"      },
+                { key: "sem-base",    label: "Sem eleitores"        },
+                { key: "sem-coord",   label: "Sem coordenador" },
               ] as const
             ).map(({ key, label }) => (
               <button
@@ -444,16 +444,16 @@ export default function AssessoresPage() {
             {statsExecOrdenados.map((s) => {
               const badge = (() => {
                 if (s.totalEleitores === 0 && s.totalCoords === 0)
-                  return { label: "🔴 Sem Base",          text: "text-red-400"     };
+                  return { label: "🔴 Sem eleitores",          text: "text-red-400"     };
                 if (s.totalEleitores === 0 && s.totalCoords > 0)
-                  return { label: "🔴 Estrutura Parada",  text: "text-red-400"     };
+                  return { label: "🔴 Parado",  text: "text-red-400"     };
                 if (s.totalEleitores > 0 && s.recentes30 === 0)
-                  return { label: "🔴 Estrutura Parada",  text: "text-red-400"     };
+                  return { label: "🔴 Parado",  text: "text-red-400"     };
                 if (s.totalEleitores > 0 && s.recentes30 > 0 && s.tendencia >= 10 && s.forca >= 35)
-                  return { label: "🟢 Expansão Forte",    text: "text-emerald-400" };
+                  return { label: "🟢 Crescendo",    text: "text-emerald-400" };
                 if (s.totalEleitores > 0 && s.recentes30 > 0 && s.forca >= 20)
-                  return { label: "🟢 Operação Saudável", text: "text-emerald-400" };
-                return   { label: "🟡 Crescimento Baixo", text: "text-amber-400"   };
+                  return { label: "🟢 Indo bem", text: "text-emerald-400" };
+                return   { label: "🟡 Devagar", text: "text-amber-400"   };
               })();
 
               return (
@@ -498,22 +498,22 @@ export default function AssessoresPage() {
                         <Users size={12} className="text-white/30" />
                         <p className="text-white font-bold text-lg leading-tight">{s.totalCoords}</p>
                       </div>
-                      <p className="text-white/30 text-xs mt-0.5">coords</p>
+                      <p className="text-white/30 text-xs mt-0.5">coordenadores</p>
                     </div>
                     <div className="text-center">
                       <p className={`font-bold text-lg leading-tight ${s.forca >= 40 ? "text-emerald-400" : s.forca >= 20 ? "text-amber-400" : s.totalEleitores > 0 ? "text-red-400" : "text-white/30"}`}>
                         {s.totalEleitores > 0 ? `${s.forca}%` : "—"}
                       </p>
-                      <p className="text-white/30 text-xs mt-0.5">força</p>
+                      <p className="text-white/30 text-xs mt-0.5">voto forte</p>
                     </div>
                   </div>
 
                   {s.totalEleitores > 0 && (
                     <div className="flex items-center justify-between text-xs pt-1">
                       <span className={s.recentes30 > 0 ? "text-emerald-400" : "text-white/25"}>
-                        {s.recentes30 > 0 ? `+${s.recentes30} nos últimos 30d` : "Sem novos cadastros em 30d"}
+                        {s.recentes30 > 0 ? `+${s.recentes30} em 30 dias` : "Sem novos cadastros em 30 dias"}
                       </span>
-                      {s.tendencia !== 0 && (
+                      {s.tendencia !== 0 && s.tendencia <= 200 && (
                         <span className={`flex items-center gap-0.5 font-medium ${s.tendencia > 0 ? "text-emerald-400" : "text-red-400"}`}>
                           {s.tendencia > 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
                           {s.tendencia > 0 ? "+" : ""}{s.tendencia}%
@@ -539,7 +539,7 @@ export default function AssessoresPage() {
               );
             })}
             {statsExec.length === 0 && (
-              <p className="col-span-full text-center text-white/30 py-12">Nenhum braço territorial cadastrado</p>
+              <p className="col-span-full text-center text-white/30 py-12">Nenhum assessor cadastrado</p>
             )}
           </div>
         )}

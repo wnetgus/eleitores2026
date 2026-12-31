@@ -848,7 +848,7 @@ export default function MapaPoliticoPage() {
   const podeAcessar = isSuperOrMaster(userData) || isPolitico(userData) || isPrefeito(userData) || isVereador(userData) || isAssessorExecutivo(userData);
 
   useEffect(() => {
-    if (userData && !podeAcessar) { router.push("/dashboard"); return; }
+    if (userData && !isSuperOrMaster(userData)) { router.replace("/bairros"); return; }
     load();
   }, [userData]);
 

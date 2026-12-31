@@ -43,7 +43,7 @@ async function campanha(s, cabecaNome, outroNome, c1, mil1, mil1Nome, pendente) 
   await mi.getByRole("button", { name: "Recebido, pode deixar" }).first().click();
   caso(`${s}: coordenador recebe a resposta na hora`, await ha(co.getByText(/Recebido, pode deixar/)));
   caso(`${s}: assessor principal fala com todos os parados`, await mandar(chefe, "Militantes parados", "Precisa de ajuda"));
-  caso(`${s}: ${cabecaNome.split(" ")[0]} fala com os assessores`, await mandar(cab, "Todos os assessores", "Me ligue quando puder"));
+  caso(`${s}: ${cabecaNome.split(" ")[0]} fala com os assessores`, await mandar(cab, "Meus assessores", "Me ligue quando puder"));
   caso(`${s}: assessor recebe`, await ha(ass.getByText(/Me ligue quando puder/)));
 
   await cab.goto(`${BASE}/dashboard`); await cab.getByTestId("btn-abrir-determinacao").click();
@@ -59,8 +59,10 @@ async function campanha(s, cabecaNome, outroNome, c1, mil1, mil1Nome, pendente) 
   await ass.getByRole("button", { name: /Aprovar/ }).last().click();
   caso(`${s}: militante novo aprovado com senha`, await ha(ass.getByTestId("senha-criada"), 25000));
 }
-await Promise.all([
-  campanha("prefeito", "Helena Prado", "Davi Sampaio", 0, 0, "Aline Torres", "Lia Marques"),
-  campanha("vereador", "Davi Sampaio", "Helena Prado", 0, 0, "Igor Macedo", "Otto Freire"),
-]);
+// Uma campanha por vez (cinco janelas): as duas juntas pesam demais. Uso: ... garanhuns.mjs <pasta> [prefeito|vereador]
+const so = process.argv[3];
+for (const c of [
+  ["prefeito", "Helena Prado", "Davi Sampaio", 0, 0, "Aline Torres", "Lia Marques"],
+  ["vereador", "Davi Sampaio", "Helena Prado", 0, 0, "Igor Macedo", "Otto Freire"],
+]) if (!so || so === c[0]) await campanha(...c);
 await nav.close(); console.log(falhas ? `${falhas} falha(s).` : "Garanhuns em ordem."); process.exit(falhas ? 1 : 0);

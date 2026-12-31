@@ -129,6 +129,14 @@ export default function CandidatosPage() {
     } catch { toast.error("Não foi possível salvar"); }
   }
 
+  async function alternarAtual(c: Candidato) {
+    try {
+      await updateDoc(doc(db, "candidatos", c.id!), { atual: !c.atual });
+      toast.success(c.atual ? "Marca retirada" : `${c.nome} aparece como quem ocupa o cargo hoje`);
+      load();
+    } catch { toast.error("Não foi possível salvar"); }
+  }
+
   // Sai das opções da pesquisa; os votos já registrados continuam no banco
   async function retirar(c: Candidato) {
     if (!window.confirm(`Retirar ${c.nome} da pesquisa?`)) return;
@@ -275,11 +283,12 @@ export default function CandidatosPage() {
                 <p>Cargo: {c.cargo}</p>
               </div>
               {podeGerenciar && (
-                <div className="flex gap-4 mt-2 text-sm">
+                <div className="flex flex-wrap gap-x-4 mt-2 text-sm">
                   {normalizarCargo(c.cargo) === normalizarCargo(userData?.cargoCampanha) && (
                     c.nosso ? <span className="py-2.5 font-medium text-emerald-300">Nosso candidato</span>
                       : <button onClick={() => marcarNosso(c)} className="text-white/65 hover:text-white">Marcar como nosso</button>
                   )}
+                  <button aria-pressed={!!c.atual} onClick={() => alternarAtual(c)} className={c.atual ? "text-sky-300 font-medium" : "text-white/65 hover:text-white"}>{c.atual ? "✓ Já ocupa o cargo" : "Já ocupa o cargo?"}</button>
                   <button onClick={() => retirar(c)} className="text-white/45 hover:text-red-300 ml-auto">Retirar</button>
                 </div>
               )}

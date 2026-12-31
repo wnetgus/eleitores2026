@@ -61,6 +61,23 @@ await caso("assessor mexe em coordenador de outro", "bloqueia", () => f.updateDo
 await caso("assessor recusa pedido da sua equipe", "permite", () => f.updateDoc(f.doc(como("assessor1"), "usuarios/pendente_1"), { status: "recusado" }));
 await caso("coordenador corrige pedido recusado", "permite", () => f.updateDoc(f.doc(como("coord1"), "usuarios/pendente_1"), { status: "pendente", nome: "Novo Corrigido" }));
 await caso("assessor remove pedido", "permite", () => f.deleteDoc(f.doc(como("assessor1"), "usuarios/pendente_1")));
+// Pedidos: cada um pede ao nível logo abaixo, e só quem pediu e quem recebeu leem
+const pedido = (de, para, camp = "camp1") => { const r = f.doc(f.collection(como(de), "determinacoes")); return f.setDoc(r, { campanhaId: camp, criadoPorId: de, destinatarioId: para, assunto: "Teste", status: "pendente", criadoEm: f.Timestamp.now() }).then(() => r.id); };
+for (const [de, para, ok] of [["vereador", "executivo", 1], ["vereador", "assessor1", 1], ["executivo", "assessor1", 1], ["executivo", "vereador", 0], ["assessor1", "coord1", 1], ["assessor1", "coord3", 0], ["assessor1", "mil1", 0], ["assessor1", "executivo", 0], ["coord1", "mil1", 1], ["coord1", "mil7", 0], ["coord1", "assessor1", 0], ["mil1", "mil2", 0], ["mil1", "coord1", 0]])
+  await caso(`${de} pede a ${para}`, ok ? "permite" : "bloqueia", () => pedido(de, para));
+const idPedido = await pedido("coord1", "mil1");
+await caso("militante conclui o pedido que recebeu", "permite", () => f.updateDoc(f.doc(como("mil1"), `determinacoes/${idPedido}`), { status: "concluida", resultado: "Feito" }));
+await caso("militante muda o texto do pedido", "bloqueia", () => f.updateDoc(f.doc(como("mil1"), `determinacoes/${idPedido}`), { assunto: "Outro" }));
+await caso("colega lê pedido que não é dele", "bloqueia", () => ler("mil2", `determinacoes/${idPedido}`));
+await caso("assessor lista pedidos dos outros", "bloqueia", () => lista("assessor1", "determinacoes", w("campanhaId", "==", "camp1")));
+// Meta de votos: a direção muda só esse número, só na própria campanha
+await caso("vereador muda a meta da campanha", "permite", () => f.updateDoc(f.doc(como("vereador"), "campanhas/camp1"), { metaEleitoral: 450 }));
+await caso("executivo muda a meta da campanha", "permite", () => f.updateDoc(f.doc(como("executivo"), "campanhas/camp1"), { metaEleitoral: 400 }));
+await caso("vereador muda outro dado da campanha", "bloqueia", () => f.updateDoc(f.doc(como("vereador"), "campanhas/camp1"), { metaEleitoral: 400, nome: "Outra" }));
+await caso("vereador põe meta inválida", "bloqueia", () => f.updateDoc(f.doc(como("vereador"), "campanhas/camp1"), { metaEleitoral: "muito" }));
+await caso("vereador muda a meta de outra campanha", "bloqueia", () => f.updateDoc(f.doc(como("vereador"), "campanhas/camp2"), { metaEleitoral: 10 }));
+await caso("assessor muda a meta da campanha", "bloqueia", () => f.updateDoc(f.doc(como("assessor1"), "campanhas/camp1"), { metaEleitoral: 10 }));
+await caso("coordenador muda a meta da campanha", "bloqueia", () => f.updateDoc(f.doc(como("coord1"), "campanhas/camp1"), { metaEleitoral: 10 }));
 // Vereador e executivo: campanha inteira, e só ela
 await caso("vereador vê todos os eleitores", (n) => n >= 171, () => lista("vereador", "eleitores", w("campanhaId", "==", "camp1")));
 await caso("vereador vê toda a equipe", (n) => n >= 18, () => lista("vereador", "usuarios", w("campanhaId", "==", "camp1")));

@@ -48,9 +48,9 @@ const telefone = () => { const x = String(++fone).padStart(4, "0"); return [`(87
 const PRIMEIRO = ["Maria", "José", "Antônia", "Francisco", "Ana", "João", "Josefa", "Severino", "Rita", "Cícero", "Luzia", "Manoel", "Quitéria", "Edvaldo", "Jaqueline", "Wellington"];
 const SEGUNDO = ["Silva", "Santos", "Ferreira", "Barros", "Cavalcante", "Melo", "Vieira", "Tenório", "Lopes", "Moura", "Alves", "Correia"];
 
-async function campanha({ id, nome, politico, cargo, partido, numero, meta, sufixo, prefeitos, vereadores, chefe, assessores, coords, militantes, vazio, pedido }) {
+async function campanha({ titulo, id, nome, politico, cargo, partido, numero, meta, sufixo, prefeitos, vereadores, chefe, assessores, coords, militantes, vazio, pedido }) {
   w.set(db.doc(`campanhas/${id}`), {
-    nome, slug: id, politicoNome: politico.nome, politicoEmail: `${politico.login}@${DOM}`, politicoPartido: partido, cargo, nivelPolitico: "municipal",
+    nome, slug: id, politicoNome: politico.nome, politicoEmail: `${politico.login}@${DOM}`, politicoPartido: partido, cargo: titulo || cargo, nivelPolitico: "municipal",
     cicloEleitoral: "municipal_2028", estado: UF, cidade: CID, metaEleitoral: meta, corPrincipal: "#059669", ativo: true, ficticio: true, criadoEm: atras(35),
   });
   const conta = async (login, nomeP, role, funcao, extra = {}) => {
@@ -63,7 +63,7 @@ async function campanha({ id, nome, politico, cargo, partido, numero, meta, sufi
   const cand = {};
   for (const [lista, cg] of [[prefeitos, "Prefeito"], [vereadores, "Vereador"]]) for (const [chave, n, p, num] of lista) {
     cand[chave] = `${id}-${chave}`;
-    w.set(db.doc(`candidatos/${cand[chave]}`), { nome: n, partido: p, numero: num, cargo: cg, nosso: n === politico.nome, ativo: true, gabineteId: id, campanhaId: id, criadoEm: atras(34) });
+    w.set(db.doc(`candidatos/${cand[chave]}`), { nome: n, partido: p, numero: num, cargo: cg, nosso: n === politico.nome, atual: n === "Helena Prado", ativo: true, gabineteId: id, campanhaId: id, criadoEm: atras(34) });
   }
   const dono = await conta(politico.login, politico.nome, "politico", cargo === "prefeito" ? "Prefeito (só acompanha)" : "Vereador (só acompanha)");
   const ae = await conta(`chefe.${sufixo}`, chefe, "assessor_executivo", "Assessor principal");
@@ -103,7 +103,7 @@ async function campanha({ id, nome, politico, cargo, partido, numero, meta, sufi
 }
 
 await campanha({
-  id: "garanhuns-prefeito", nome: "Campanha Helena Prado", sufixo: "prefeito", cargo: "prefeito", partido: "PSD", meta: 800, politico: { nome: "Helena Prado", login: "prefeito" },
+  id: "garanhuns-prefeito", nome: "Campanha Helena Prado", sufixo: "prefeito", cargo: "prefeito", titulo: "prefeita", partido: "PSD", meta: 800, politico: { nome: "Helena Prado", login: "prefeito" },
   prefeitos: [["p1", "Helena Prado", "PSD", "55"], ["p2", "Otávio Brandão", "PL", "22"], ["p3", "Célio Nunes", "PSB", "40"]],
   vereadores: [["v1", "Beto da Serra", "PSD", "55100"], ["v2", "Lúcia do Magano", "PT", "13100"], ["v3", "Professor Anselmo", "PSB", "40100"]],
   chefe: "Renata Guedes", assessores: ["Paulo Tavares", "Sílvia Monteiro", "Caio Bandeira"],

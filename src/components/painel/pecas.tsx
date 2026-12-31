@@ -3,12 +3,13 @@
 import { MessageCircle } from "lucide-react";
 import { Linha } from "@/lib/pesquisa";
 import { linkWhatsApp, Situacao, SITUACOES } from "@/lib/painel";
+import { EstadoLugar, ESTADOS, Lugar } from "@/lib/lugares";
 
 export const n = (v: number) => v.toLocaleString("pt-BR");
 
-export function Bloco({ titulo, acao, children, className = "" }: { titulo?: string; acao?: React.ReactNode; children: React.ReactNode; className?: string }) {
+export function Bloco({ titulo, acao, children, className = "", guia }: { guia?: string; titulo?: string; acao?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl bg-white/[0.04] border border-white/8 p-5 ${className}`}>
+    <section data-guia={guia} className={`rounded-2xl bg-white/[0.04] border border-white/8 p-5 ${className}`}>
       {titulo && (
         <div className="flex items-center justify-between gap-3 mb-4">
           <h2 className="font-semibold text-white">{titulo}</h2>
@@ -29,6 +30,37 @@ export function Selo({ s }: { s: Situacao }) {
   );
 }
 
+/** O nome e, discreta ao lado, a função da pessoa. */
+export function Nome({ nome, funcao, extra, className = "" }: { nome?: string; funcao: string; extra?: string; className?: string }) {
+  return <span className={className}>{nome || "Sem nome"}<span className="text-white/50 font-normal text-[0.86em]">{" "}<span className="inline-block">· {funcao}</span>{extra && <>{" "}<span className="inline-block">· {extra}</span></>}</span></span>;
+}
+
+export function Vazio({ icone, titulo, children }: { icone?: React.ReactNode; titulo: string; children?: React.ReactNode }) {
+  return (
+    <div className="rounded-2xl bg-white/[0.04] border border-white/8 px-6 py-14 flex flex-col items-center text-center">
+      {icone && <span className="w-14 h-14 rounded-2xl bg-emerald-500/12 text-emerald-300 flex items-center justify-center mb-4">{icone}</span>}
+      <p className="text-lg font-semibold text-white">{titulo}</p>
+      {children && <div className="text-sm text-white/60 mt-1.5 max-w-sm leading-relaxed">{children}</div>}
+    </div>
+  );
+}
+
+export function SeloLugar({ e }: { e: EstadoLugar }) {
+  return <span title={ESTADOS[e].ajuda} className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${ESTADOS[e].texto}`}><span className={`w-2 h-2 rounded-full ${ESTADOS[e].ponto}`} /> {ESTADOS[e].nome}</span>;
+}
+
+/** De cada bairro: voto forte, médio, indeciso e fraco numa barra só. */
+export function BarraApoio({ l }: { l: Pick<Lugar, "total" | "forte" | "medio" | "indeciso" | "fraco"> }) {
+  const p = (v: number) => ({ width: `${l.total ? (v / l.total) * 100 : 0}%` });
+  return (
+    <div role="img" aria-label={`Forte ${l.forte}, médio ${l.medio}, indeciso ${l.indeciso}, fraco ${l.fraco}`} className="flex h-2.5 rounded-full bg-white/8 overflow-hidden gap-0.5">
+      <div className="bg-emerald-500" style={p(l.forte)} /><div className="bg-sky-500" style={p(l.medio)} /><div className="bg-amber-500" style={p(l.indeciso)} /><div className="bg-red-500" style={p(l.fraco)} />
+    </div>
+  );
+}
+
+export const Atual = () => <span className="ml-1.5 align-middle text-[11px] font-semibold rounded-md bg-sky-400/15 text-sky-300 px-1.5 py-0.5">Atual</span>;
+
 export function BotaoWhats({ telefone, texto, nome }: { telefone?: string; texto?: string; nome: string }) {
   const href = linkWhatsApp(telefone, texto);
   if (!href) return null;
@@ -47,7 +79,7 @@ export function Votos({ linhas, max = 6 }: { linhas: Linha[]; max?: number }) {
         <li key={l.id}>
           <div className="flex items-baseline justify-between gap-3 text-sm mb-1.5">
             <span className={l.nosso ? "font-semibold text-white" : l.candidato ? "text-white/85" : "text-white/55"}>
-              {l.nome}{l.partido ? <span className="text-white/45 font-normal"> {l.partido}</span> : null}
+              {l.nome}{l.partido ? <span className="text-white/45 font-normal"> {l.partido}</span> : null}{l.atual && <Atual />}
             </span>
             <span className="tabular-nums text-white/60"><b className={l.nosso ? "text-emerald-300 text-base" : "text-white/85"}>{l.pct}%</b> · {n(l.total)}</span>
           </div>

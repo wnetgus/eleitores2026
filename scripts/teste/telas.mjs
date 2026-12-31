@@ -7,11 +7,11 @@ const [pasta = "telas-teste", ...so] = process.argv.slice(2);
 mkdirSync(pasta, { recursive: true });
 const BASE = "http://localhost:3000";
 const ROTAS = {
-  vereador: ["dashboard", "pesquisa", "equipe", "notificacoes", "eleitores", "mapa-politico", "sala-situacao", "relatorios", "exportacoes", "missoes", "metas", "memoria-mandato"],
-  executivo: ["dashboard", "equipe", "eleitores", "pesquisa", "solicitacoes", "assessores", "coordenadores", "colaboradores", "candidatos", "metas", "missoes", "relatorios", "exportacoes", "mapa-politico", "logs", "gabinete/camp1"],
-  assessor1: ["dashboard", "equipe", "eleitores", "pesquisa", "solicitacoes", "coordenadores", "colaboradores", "candidatos", "metas", "missoes", "relatorios", "exportacoes"],
+  vereador: ["dashboard", "pesquisa", "equipe", "notificacoes", "eleitores", "bairros", "metas", "pedidos", "relatorios"],
+  executivo: ["dashboard", "equipe", "eleitores", "pesquisa", "solicitacoes", "assessores", "coordenadores", "colaboradores", "candidatos", "metas", "pedidos", "bairros", "relatorios", "logs", "gabinete/camp1"],
+  assessor1: ["dashboard", "equipe", "eleitores", "pesquisa", "solicitacoes", "coordenadores", "colaboradores", "candidatos", "metas", "pedidos", "bairros", "relatorios"],
   coord1: ["dashboard", "equipe", "eleitores", "cadastro-rapido", "pesquisa", "colaboradores", "metas", "relatorios"],
-  mil1: ["dashboard", "cadastro-rapido", "eleitores", "notificacoes", "metas"],
+  mil1: ["dashboard", "cadastro-rapido", "eleitores", "notificacoes"],
   admin: ["dashboard", "campanhas", "admins", "eleitores", "assessores", "coordenadores", "colaboradores", "relatorios", "metas", "logs", "configuracoes", "gabinete/camp1"],
 };
 const navegador = await chromium.launch();

@@ -26,8 +26,9 @@ export default function ExportacoesPage() {
   const [modalDossie, setModalDossie] = useState(false);
 
   useEffect(() => {
-    if (userData && !isSuperOrMaster(userData) && !isPolitico(userData) && !isPrefeito(userData) && !isVereador(userData) && !isAssessorExecutivo(userData) && !isAssessor(userData)) {
-      router.push("/dashboard");
+    // Na campanha, tudo está em Relatórios; esta tela ficou para os administradores
+    if (userData && !isSuperOrMaster(userData)) {
+      router.replace("/relatorios");
       return;
     }
     async function load() {
