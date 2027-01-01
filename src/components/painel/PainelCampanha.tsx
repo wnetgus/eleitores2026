@@ -12,7 +12,6 @@ import { isAssessorExecutivo, isAssessorOuExecutivo, isCoordenador, isPolitico }
 import { BotaoWhats, Bloco, Carregando, Dias, Falhou, Meta, n, Nome, saudacao, Selo, Votos } from "./pecas";
 import { falaCom, funcaoDe } from "@/lib/cargos";
 import { montarLugares, nomesLugar } from "@/lib/lugares";
-import { Guia } from "./Guia";
 import { Pedidos } from "./Pedidos";
 
 const Ver = ({ href, children }: { href: string; children: React.ReactNode }) => (
@@ -76,7 +75,6 @@ export function PainelCampanha({ userData }: { userData: AppUser }) {
           <p className="text-sm text-white/55 mt-0.5">{coord ? "Sua equipe hoje" : campanhaToda ? userData.gabineteNome : "Sua região hoje"}</p>
         </div>
         <p className="text-sm text-white/55"><b className="text-white">{n(diasAte(eleicao))} dias</b> para a eleição de {eleicao.getFullYear()}</p>
-        <Guia roteiro={isPolitico(userData) ? "politico" : coord ? "coordenador" : "assessor"} />
       </header>
 
       {passos.length > 0 && (

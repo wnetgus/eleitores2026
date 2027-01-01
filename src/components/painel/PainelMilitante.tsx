@@ -9,7 +9,6 @@ import { db } from "@/lib/firebase";
 import { useCampanha } from "@/hooks/useCampanha";
 import { porDia } from "@/lib/painel";
 import { ultimaPesquisa } from "@/lib/pesquisa";
-import { Guia } from "./Guia";
 import { Pedidos } from "./Pedidos";
 import { BotaoWhats, Bloco, Carregando, Dias, Falhou, Meta, n, saudacao } from "./pecas";
 
@@ -45,7 +44,6 @@ export function PainelMilitante({ userData }: { userData: AppUser }) {
     <div className="max-w-lg mx-auto space-y-4 animate-in" data-testid="painel-militante">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">{saudacao()}, {userData.nome.split(" ")[0]}</h1>
-        <Guia roteiro="colaborador" />
       </div>
       <Link href="/cadastro-rapido" data-guia="cadastrar" data-testid="btn-cadastrar" className="flex items-center justify-center gap-2.5 h-16 rounded-2xl bg-emerald-600 active:bg-emerald-500 text-white text-lg font-bold">
         <UserPlus size={22} /> Cadastrar eleitor

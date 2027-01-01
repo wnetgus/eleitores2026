@@ -1,4 +1,5 @@
 // Percorre o "Me explique esta tela" em cada cargo, no banco SIMULADO.
+// SUSPENSO em 01/2027: o botão "Me explique esta tela" saiu dos painéis. Para religar, recoloque <Guia roteiro="..." /> neles.
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 const pasta = process.argv[2] || "telas-guia"; mkdirSync(pasta, { recursive: true });

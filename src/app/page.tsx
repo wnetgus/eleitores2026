@@ -1,641 +1,217 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import Image, { StaticImageData } from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Mail, Menu, MessageCircle, Shield, WifiOff, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { Shield, ChevronRight, Menu, X, TrendingUp, Users, Target, FileSpreadsheet, Smartphone, Map, BarChart3, Crown, Zap, Eye, MessageSquare, Mail, ExternalLink, Check } from "lucide-react";
+import assessorCel from "@/assets/inicio/assessor-cel.webp";
+import bairrosCel from "@/assets/inicio/bairros-cel.webp";
+import bairrosPc from "@/assets/inicio/bairros-pc.webp";
+import cadastroCel from "@/assets/inicio/cadastro-cel.webp";
+import coordenadorCel from "@/assets/inicio/coordenador-cel.webp";
+import folha from "@/assets/inicio/folha.webp";
+import militanteCel from "@/assets/inicio/militante-cel.webp";
+import painelCel from "@/assets/inicio/painel-cel.webp";
+import painelPc from "@/assets/inicio/painel-pc.webp";
 
-const roles = [
-  {
-    papel: "Deputado", icon: "🎤", cor: "from-amber-500 to-amber-700", destaque: "Estratégico",
-    items: ["Crescimento político e expansão", "Panorama da coalizão", "Relatórios executivos"],
-  },
-  {
-    papel: "Assessor", icon: "🏛️", cor: "from-purple-500 to-purple-700", destaque: "Gestão",
-    items: ["Supervisão de coordenadores", "Aprovação de militantes", "Metas e produtividade"],
-  },
-  {
-    papel: "Coordenador", icon: "🎯", cor: "from-blue-500 to-blue-700", destaque: "Supervisão",
-    items: ["Gestão de equipe local", "Acompanhamento de metas", "Produtividade dos militantes"],
-  },
-  {
-    papel: "Militante", icon: "⚡", cor: "from-emerald-500 to-emerald-700", destaque: "Operação",
-    items: ["Cadastro rápido de eleitores", "Meta pessoal", "Operação de campo mobile"],
-  },
+// As fotos são telas reais com dados fictícios. Para refazer: scripts/teste/fotos-inicio.mjs
+
+const LINKS = [["Equipe", "equipe"], ["Bairros", "bairros"], ["Na rua", "rua"], ["Relatórios", "relatorios"], ["Contato", "contato"]] as const;
+
+const CARGOS: { nome: string; total: number; ve: string; texto: string; foto: StaticImageData }[] = [
+  { nome: "Prefeito ou vereador", total: 320, ve: "a campanha inteira", texto: "Abre o painel e já sabe como está a campanha: quanto cresceu, quem está trabalhando e o que precisa de atenção.", foto: painelCel },
+  { nome: "Assessor", total: 142, ve: "os bairros dele", texto: "Acompanha seus coordenadores, aprova militantes novos e resolve os pedidos que chegam de cima.", foto: assessorCel },
+  { nome: "Coordenador", total: 61, ve: "o bairro dele", texto: "Vê na hora quem está cadastrando e quem parou. Fala com cada militante com um toque.", foto: coordenadorCel },
+  { nome: "Militante", total: 28, ve: "só quem cadastrou", texto: "Um botão grande para cadastrar, a meta dele e a lista de quem vale visitar de novo.", foto: militanteCel },
 ];
 
-const diferenciais = [
-  { icon: Map, titulo: "Gestão de Coalizão", desc: "Visão estratégica de todos os gabinetes aliados em um só lugar" },
-  { icon: BarChart3, titulo: "Dashboards Inteligentes", desc: "Cada papel enxerga exatamente o que precisa para sua função" },
-  { icon: FileSpreadsheet, titulo: "Relatórios Executivos", desc: "PDF premium de 1 página com identidade visual do partido" },
-  { icon: Target, titulo: "Hierarquia Política", desc: "8 níveis hierárquicos com permissões e escopo bem definidos" },
-  { icon: TrendingUp, titulo: "Metas e Produtividade", desc: "Acompanhamento de metas individuais e desempenho da equipe" },
-  { icon: Users, titulo: "Operação Centralizada", desc: "Cadastro, aprovação e gestão de militantes em fluxo contínuo" },
-];
+const WHATS = "https://wa.me/5587996666667", EMAIL = "wnetgus@gmail.com";
+const area = "mx-auto w-full max-w-6xl px-5 md:px-8";
+const h2 = "text-[2rem] md:text-5xl font-bold leading-[1.08] tracking-tight text-balance";
 
-const passos = [
-  { num: "01", titulo: "Crie o Gabinete", desc: "Cadastre o político e o assessor principal. A estrutura nasce pronta para operar." },
-  { num: "02", titulo: "Monte a Equipe", desc: "Assessores aprovam coordenadores e militantes. Cada nível com seu escopo." },
-  { num: "03", titulo: "Opere em Campo", desc: "Militantes cadastram eleitores. Coordenadores acompanham em tempo real." },
-  { num: "04", titulo: "Acompanhe a Estratégia", desc: "Deputados e assessores acompanham crescimento, coalizão e relatórios executivos." },
-];
+function Celular({ foto, alt, className = "", sizes = "280px" }: { foto: StaticImageData; alt: string; className?: string; sizes?: string }) {
+  return (
+    <div className={`rounded-[2.2rem] bg-zinc-800 p-[7px] shadow-2xl shadow-black/50 ring-1 ring-white/15 ${className}`}>
+      <Image src={foto} alt={alt} sizes={sizes} className="w-full h-auto rounded-[1.8rem]" />
+    </div>
+  );
+}
 
-export default function LandingPage() {
+function Marca() {
+  return <Link href="/" className="flex items-center gap-2.5 font-bold text-lg text-white"><span className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center"><Shield size={18} aria-hidden /></span>Eleitores 2026</Link>;
+}
+
+export default function PaginaInicial() {
   const { user } = useAuth();
   const router = useRouter();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [rolou, setRolou] = useState(false);
+  const [cargo, setCargo] = useState(3);
 
+  useEffect(() => { if (user) router.push("/dashboard"); }, [user, router]);
   useEffect(() => {
-    if (user) router.push("/dashboard");
-  }, [user, router]);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 50);
-    window.addEventListener("scroll", onScroll);
-    return () => window.removeEventListener("scroll", onScroll);
+    const ver = () => setRolou(window.scrollY > 24);
+    ver();
+    window.addEventListener("scroll", ver, { passive: true });
+    return () => window.removeEventListener("scroll", ver);
   }, []);
+  useEffect(() => {
+    if (!menu) return;
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", tecla);
+    return () => { document.body.style.overflow = antes; window.removeEventListener("keydown", tecla); };
+  }, [menu]);
 
-  const navLinks = [
-    { label: "Funcionalidades", id: "diferenciais" },
-    { label: "Como Funciona", id: "como-funciona" },
-    { label: "Coalizão", id: "coalizao" },
-    { label: "Relatórios", id: "relatorios" },
-    { label: "Suporte", id: "suporte" },
-  ];
+  const atual = CARGOS[cargo];
 
   return (
-    <div className="min-h-screen bg-[#0a0a0f] text-white">
-      {/* NAVBAR */}
-      <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled ? "bg-[#0a0a0f]/90 backdrop-blur-xl border-b border-white/[0.06]" : "bg-transparent"}`}>
-        <div className="max-w-7xl mx-auto px-4 md:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-rose-500 to-rose-700 flex items-center justify-center">
-                <Shield size={16} className="text-white" />
-              </div>
-              <span className="text-white font-bold text-lg">Eleitores 2026</span>
-            </div>
-
-            {/* Desktop nav */}
-            <div className="hidden md:flex items-center gap-8">
-              {navLinks.map((link) => (
-                <a key={link.id} href={`#${link.id}`} className="text-sm text-white/50 hover:text-white transition-colors">
-                  {link.label}
-                </a>
-              ))}
-            </div>
-
-            <div className="hidden md:flex items-center gap-3">
-              <Link href="/login" className="px-4 py-2 text-sm text-white/70 hover:text-white transition-colors">
-                Entrar
-              </Link>
-              <a href="#suporte" className="px-4 py-2 text-sm bg-rose-500/20 text-rose-400 rounded-xl border border-rose-500/30 hover:bg-rose-500/30 transition-all font-medium">
-                Solicitar Demonstração
-              </a>
-            </div>
-
-            {/* Mobile hamburger */}
-            <button onClick={() => setMenuOpen(!menuOpen)} className="md:hidden text-white/50 hover:text-white">
-              {menuOpen ? <X size={22} /> : <Menu size={22} />}
-            </button>
-          </div>
-
-          {/* Mobile menu */}
-          {menuOpen && (
-            <div className="md:hidden pb-4 space-y-2">
-              {navLinks.map((link) => (
-                <a key={link.id} href={`#${link.id}`} onClick={() => setMenuOpen(false)} className="block w-full text-left px-3 py-2 text-sm text-white/50 hover:text-white hover:bg-white/5 rounded-xl transition-all">
-                  {link.label}
-                </a>
-              ))}
-              <div className="pt-2 space-y-2">
-                <Link href="/login" onClick={() => setMenuOpen(false)} className="block w-full px-4 py-2.5 text-sm bg-white/5 text-white rounded-xl hover:bg-white/10 transition-all text-center">
-                  Entrar
-                </Link>
-                <a href="#suporte" onClick={() => setMenuOpen(false)} className="block w-full px-4 py-2.5 text-sm bg-rose-500/20 text-rose-400 rounded-xl border border-rose-500/30 transition-all font-medium text-center">
-                  Solicitar Demonstração
-                </a>
-              </div>
-            </div>
-          )}
+    <div className="bg-[#0a0a0f] text-white">
+      <header className={`fixed inset-x-0 top-0 z-50 transition-colors ${menu ? "bg-[#0a0a0f]" : rolou ? "bg-[#053b2d] shadow-lg shadow-black/20" : ""}`}>
+        <div className={`${area} h-16 flex items-center justify-between gap-6`}>
+          <Marca />
+          <nav aria-label="Seções" className="hidden md:flex items-center gap-7 text-[15px] text-white/80">
+            {LINKS.map(([nome, id]) => <a key={id} href={`#${id}`} className="py-2 hover:text-white">{nome}</a>)}
+          </nav>
+          <Link href="/login" className="hidden md:inline-flex items-center h-11 px-5 rounded-xl bg-white text-emerald-950 font-semibold hover:bg-emerald-50">Entrar</Link>
+          <button type="button" aria-expanded={menu} aria-controls="menu-celular" aria-label={menu ? "Fechar menu" : "Abrir menu"} onClick={() => setMenu(!menu)} className="md:hidden w-11 h-11 -mr-2 flex items-center justify-center rounded-xl">
+            {menu ? <X size={26} /> : <Menu size={26} />}
+          </button>
         </div>
-      </nav>
-
-      {/* HERO */}
-      <section className="relative min-h-screen flex items-center pt-16">
-        <div className="absolute inset-0 bg-gradient-to-b from-rose-500/5 via-transparent to-transparent pointer-events-none" />
-        <div className="max-w-7xl mx-auto px-4 md:px-8 py-20 md:py-32">
-          <div className="max-w-4xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-medium mb-6">
-              <Zap size={12} /> Plataforma de Gestão Política
-            </div>
-            <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold text-white leading-tight mb-6 animate-in">
-              A plataforma inteligente para<br />
-              <span className="bg-gradient-to-r from-rose-400 to-rose-600 bg-clip-text text-transparent">gestão política e eleitoral</span>
-            </h1>
-            <p className="text-lg md:text-xl text-white/50 max-w-2xl mb-10 animate-in" style={{ animationDelay: "100ms" }}>
-              Coalizão política, dashboards estratégicos, gestão de equipes e relatórios executivos em uma plataforma centralizada e premium.
-            </p>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 animate-in" style={{ animationDelay: "200ms" }}>
-              <a href="#suporte" className="px-6 py-3 bg-rose-500/20 text-rose-400 rounded-xl border border-rose-500/30 hover:bg-rose-500/30 transition-all font-medium flex items-center gap-2">
-                Solicitar Demonstração <ChevronRight size={16} />
-              </a>
-              <Link href="/login" className="px-6 py-3 bg-white/5 text-white rounded-xl border border-white/10 hover:bg-white/10 transition-all flex items-center gap-2">
-                Entrar na Plataforma <ExternalLink size={16} />
-              </Link>
+        {menu && (
+          <div id="menu-celular" className="md:hidden h-[calc(100dvh-4rem)] overflow-y-auto bg-[#0a0a0f] px-5 pb-8 flex flex-col">
+            <nav aria-label="Menu" className="divide-y divide-white/10">
+              {LINKS.map(([nome, id]) => <a key={id} href={`#${id}`} onClick={() => setMenu(false)} className="flex items-center justify-between py-4 text-xl font-medium text-white">{nome}<ArrowRight size={18} className="text-emerald-400" aria-hidden /></a>)}
+            </nav>
+            <div className="mt-8 grid gap-3">
+              <Link href="/login" className="h-14 rounded-2xl bg-emerald-600 flex items-center justify-center text-lg font-semibold">Entrar na plataforma</Link>
+              <a href={WHATS} target="_blank" rel="noopener noreferrer" className="h-14 rounded-2xl border border-white/20 flex items-center justify-center text-lg font-medium">Pedir demonstração</a>
             </div>
           </div>
-        </div>
-      </section>
+        )}
+      </header>
 
-      {/* VEJA A PLATAFORMA EM AÇÃO */}
-      <section className="py-20 md:py-28 px-4 md:px-8 bg-white/[0.01] border-y border-white/[0.04]">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">Veja a Plataforma em Ação</h2>
-            <p className="text-white/50 max-w-xl mx-auto">Previews reais do sistema com dados simulados da plataforma.</p>
+      <main>
+        {/* Abertura: a campanha na tela */}
+        <section className="bg-[linear-gradient(#064e3b_0_78%,#0a0a0f_78%)] pt-28 md:pt-36">
+          <div className={area}>
+            <h1 className="max-w-4xl text-[2.6rem] md:text-7xl font-bold leading-[1.04] tracking-tight text-balance">Saiba onde estão seus votos, bairro por bairro</h1>
+            <p className="mt-5 max-w-xl text-lg md:text-xl leading-relaxed text-emerald-50/85">Sua equipe cadastra na rua. Você acompanha tudo na hora, do celular ou do computador.</p>
+            <div className="mt-8 flex flex-col sm:flex-row gap-3">
+              <Link href="/login" className="h-14 px-7 rounded-2xl bg-white text-emerald-950 text-lg font-semibold flex items-center justify-center gap-2 hover:bg-emerald-50">Entrar na plataforma <ArrowRight size={20} aria-hidden /></Link>
+              <a href="#contato" className="h-14 px-7 rounded-2xl border border-white/35 text-lg font-medium flex items-center justify-center hover:bg-white/10">Pedir demonstração</a>
+            </div>
+            <div className="relative mt-12 md:mt-16 pb-10 md:pr-20">
+              <div className="hidden md:block rounded-2xl bg-zinc-800 p-2 shadow-2xl shadow-black/60 ring-1 ring-white/15">
+                <Image src={painelPc} alt="Painel da campanha no computador: 320 eleitores, equipe, pesquisa e bairros" preload sizes="(min-width: 1152px) 1010px, 90vw" className="w-full h-auto rounded-xl" />
+              </div>
+              <Celular foto={painelCel} alt="O mesmo painel no celular" sizes="(min-width: 768px) 230px, 300px" className="mx-auto w-[300px] md:absolute md:bottom-0 md:right-0 md:w-[230px]" />
+            </div>
+            <p className="pb-14 text-sm text-white/60">Telas reais da plataforma, com pessoas e números fictícios.</p>
           </div>
+        </section>
 
-          {/* 1. Central de Comando */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center mb-20">
+        {/* Equipe: cada um vê a sua parte */}
+        <section id="equipe" className="scroll-mt-16 py-16 md:py-24">
+          <div className={area}>
+            <h2 className={`${h2} max-w-2xl`}>Cada pessoa vê só a parte dela</h2>
+            <p className="mt-4 max-w-xl text-lg text-white/70">Da liderança à rua, na mesma campanha. Toque em um cargo para ver a tela dele.</p>
+            <div className="mt-10 grid md:grid-cols-[1fr_300px] gap-10 md:gap-16 items-center">
+              <div className="grid gap-2">
+                {CARGOS.map((c, i) => (
+                  <div key={c.nome}>
+                  <button type="button" aria-pressed={i === cargo} onClick={() => setCargo(i)} className={`w-full text-left rounded-2xl px-5 py-4 transition-colors ${i === cargo ? "bg-emerald-900/60" : "hover:bg-white/5"}`}>
+                    <span className="flex items-baseline justify-between gap-4">
+                      <span className={`text-lg md:text-2xl font-semibold ${i === cargo ? "text-white" : "text-white/75"}`}>{c.nome}</span>
+                      <span className="text-sm text-white/65 whitespace-nowrap"><b className="text-lg md:text-xl text-white tabular-nums">{c.total}</b> eleitores</span>
+                    </span>
+                    <span className="mt-3 block h-2 rounded-full bg-white/10" aria-hidden><span className="block h-2 rounded-full bg-emerald-500" style={{ width: `${(c.total / 320) * 100}%` }} /></span>
+                    <span className="mt-2 block text-[15px] text-white/70">Vê {c.ve}</span>
+                    {i === cargo && <span className="mt-3 block text-base leading-relaxed text-white/90">{c.texto}</span>}
+                  </button>
+                  {i === cargo && <Celular foto={c.foto} alt={`Tela de ${c.nome.toLowerCase()} no celular`} className="md:hidden mx-auto my-6 w-[280px]" />}
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block w-[300px]">
+                <Celular key={cargo} foto={atual.foto} alt={`Tela de ${atual.nome.toLowerCase()} no celular`} sizes="300px" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Bairros */}
+        <section id="bairros" className="scroll-mt-16 bg-emerald-50 text-emerald-950 py-16 md:py-24">
+          <div className={`${area} grid lg:grid-cols-[5fr_7fr] gap-10 lg:gap-14 items-center`}>
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-medium mb-4">
-                <BarChart3 size={12} /> Central de Comando
-              </div>
-              <h3 className="text-2xl font-bold text-white mb-3">Dashboard Executivo</h3>
-              <p className="text-white/50 text-sm leading-relaxed mb-4">
-                O Super Admin tem alertas inteligentes, panorama executivo e ações rápidas em um único lugar. Problemas identificados antes de virarem gargalos.
-              </p>
-              <ul className="space-y-2 text-sm text-white/50">
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-rose-400" /> Alertas automáticos de inatividade</li>
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-rose-400" /> Panorama com 8 indicadores-chave</li>
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-rose-400" /> Ações rápidas para resolver problemas</li>
+              <h2 className={h2}>O bairro que precisa de você vem primeiro</h2>
+              <p className="mt-5 text-lg leading-relaxed text-emerald-950/80">Cada bairro mostra o voto forte, os indecisos e quem coordena. Bateu o olho, já sabe onde marcar a próxima visita.</p>
+              <ul className="mt-7 grid gap-3 text-lg">
+                {[["bg-emerald-600", "Voto forte"], ["bg-sky-500", "Apoio médio"], ["bg-amber-500", "Indeciso, ainda dá para ganhar"], ["bg-red-500", "Voto fraco"]].map(([cor, t]) => <li key={t} className="flex items-center gap-3"><span className={`w-8 h-3 rounded-full ${cor}`} aria-hidden />{t}</li>)}
               </ul>
             </div>
-            <div className="p-4 md:p-6 rounded-2xl bg-white/[0.02] border border-white/[0.06]">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-rose-500 to-rose-700 flex items-center justify-center text-[10px]">🔱</div>
-                  <span className="text-white font-semibold text-sm">Central de Comando</span>
-                </div>
-                <span className="text-[10px] text-white/20">Preview</span>
-              </div>
-              <div className="space-y-2 mb-4">
-                {["🔴 1 gabinete inativo — precisa de atenção", "🟡 3 solicitações de militantes pendentes", "🔵 2 coordenadores sem equipe vinculada"].map((a, i) => (
-                  <div key={i} className={`p-2 rounded-lg text-xs ${i === 0 ? "bg-red-500/10 border border-red-500/20 text-red-300" : i === 1 ? "bg-amber-500/10 border border-amber-500/20 text-amber-300" : "bg-blue-500/10 border border-blue-500/20 text-blue-300"}`}>
-                    {a}
-                  </div>
-                ))}
-              </div>
-              <div className="grid grid-cols-4 gap-2">
-                {["4 ativos", "6 colab.", "49 total", "3 pend."].map((label, i) => (
-                  <div key={i} className="p-2 rounded-lg bg-white/[0.02] text-center">
-                    <p className="text-white font-bold text-sm">{["4", "6", "49", "3"][i]}</p>
-                    <p className="text-[10px] text-white/30">{label}</p>
-                  </div>
-                ))}
+            <Celular foto={bairrosCel} alt="Tela Bairros no celular: a situação de cada bairro, do mais fraco ao mais forte" className="md:hidden mx-auto w-[280px]" />
+            <div className="hidden md:block rounded-2xl bg-zinc-800 p-2 shadow-2xl shadow-emerald-950/30">
+              <Image src={bairrosPc} alt="Tela Bairros: a situação de cada bairro, do mais fraco ao mais forte" sizes="(min-width: 1024px) 620px, 92vw" className="w-full h-auto rounded-xl" />
+            </div>
+          </div>
+        </section>
+
+        {/* Na rua */}
+        <section id="rua" className="scroll-mt-16 py-16 md:py-24 overflow-hidden">
+          <div className={`${area} grid md:grid-cols-2 gap-12 items-center`}>
+            <div className="order-2 md:order-1 flex justify-center">
+              <Celular foto={cadastroCel} alt="Cadastro de eleitor no celular" className="w-[280px]" />
+            </div>
+            <div className="order-1 md:order-2">
+              <h2 className={h2}>Cadastrar leva menos que uma conversa</h2>
+              <p className="mt-5 text-lg leading-relaxed text-white/75">Nome, bairro e em quem a pessoa vota. As respostas já aparecem prontas: é só tocar.</p>
+              <div className="mt-7 flex gap-4 rounded-2xl bg-amber-400 text-zinc-950 p-5">
+                <WifiOff size={28} className="shrink-0" aria-hidden />
+                <p className="text-lg leading-snug"><b>Sem internet? Continua funcionando.</b> O cadastro fica no celular e segue sozinho quando o sinal voltar.</p>
               </div>
             </div>
           </div>
+        </section>
 
-          {/* 2. Panorama da Coalizão */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center mb-20">
-            <div className="order-2 lg:order-1">
-              <div className="p-4 md:p-6 rounded-2xl bg-white/[0.02] border border-white/[0.06]">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center text-[10px]">🌐</div>
-                    <span className="text-white font-semibold text-sm">Panorama da Coalizão</span>
-                  </div>
-                  <span className="text-[10px] text-white/20">Preview</span>
-                </div>
-                <div className="grid grid-cols-4 gap-2 mb-4">
-                  {["3", "37", "12.3", "+5"].map((val, i) => (
-                    <div key={i} className="p-2 rounded-lg bg-white/[0.02] text-center">
-                      <p className="text-white font-bold text-sm">{val}</p>
-                      <p className="text-[10px] text-white/30">{["Aliados", "Eleitores", "Média", "Hoje"][i]}</p>
-                    </div>
-                  ))}
-                </div>
-                <div className="space-y-1.5">
-                  {[
-                    { n: "João Santos", c: "Prefeito", e: "15", s: "🟢" },
-                    { n: "Marcos Silva", c: "Dep. Estadual", e: "10", s: "🟢" },
-                    { n: "Lucas Oliveira", c: "Vereador", e: "12", s: "🟡" },
-                  ].map((item, i) => (
-                    <div key={i} className="flex items-center justify-between p-2 rounded-lg bg-white/[0.02] text-xs">
-                      <div className="flex items-center gap-2">
-                        <span>{item.s}</span>
-                        <div>
-                          <p className="text-white/70 font-medium">{item.n}</p>
-                          <p className="text-white/30">{item.c}</p>
-                        </div>
-                      </div>
-                      <span className="text-white/50">{item.e} eleitores</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+        {/* Relatórios */}
+        <section id="relatorios" className="scroll-mt-16 bg-emerald-900 pt-16 md:pt-24 overflow-hidden">
+          <div className={`${area} grid md:grid-cols-[5fr_6fr] gap-10 md:gap-16`}>
+            <div className="md:pb-24 md:self-center">
+              <h2 className={h2}>O relatório que já aponta o problema</h2>
+              <p className="mt-5 text-lg leading-relaxed text-emerald-50/85">Escolha a campanha toda, um bairro ou uma equipe. Sai pronto para imprimir, com o que precisa de atenção logo no começo.</p>
+              <p className="mt-4 text-lg leading-relaxed text-emerald-50/85">Prefere trabalhar os números? Baixe também em planilha.</p>
             </div>
-            <div className="order-1 lg:order-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-medium mb-4">
-                <Map size={12} /> Coalizão
-              </div>
-              <h3 className="text-2xl font-bold text-white mb-3">Visão Estratégica dos Aliados</h3>
-              <p className="text-white/50 text-sm leading-relaxed mb-4">
-                Deputados e assessores acompanham todos os gabinetes aliados em métricas consolidadas — sem acessar dados operacionais de cada um.
-              </p>
-              <ul className="space-y-2 text-sm text-white/50">
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-amber-400" /> Crescimento agregado da coalizão</li>
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-amber-400" /> Ranking de produtividade por aliado</li>
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-amber-400" /> Autonomia operacional preservada</li>
-              </ul>
+            <div className="max-h-[440px] md:max-h-[600px]">
+              <Image src={folha} alt="Folha do relatório com números, pontos de atenção e gráficos" sizes="(min-width: 768px) 560px, 92vw" className="w-full h-auto rounded-t-xl shadow-2xl shadow-black/40" />
             </div>
           </div>
+        </section>
 
-          {/* 3. Relatório Executivo */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center mb-20">
+        {/* Contato */}
+        <section id="contato" className="scroll-mt-16 py-16 md:py-24">
+          <div className={`${area} grid md:grid-cols-2 gap-10 items-center`}>
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium mb-4">
-                <FileSpreadsheet size={12} /> PDF Executivo
-              </div>
-              <h3 className="text-2xl font-bold text-white mb-3">Relatório de 1 Página</h3>
-              <p className="text-white/50 text-sm leading-relaxed mb-4">
-                PDF com identidade visual do partido, indicadores estratégicos e penetração territorial. Gerado em segundos dentro da plataforma.
-              </p>
-              <ul className="space-y-2 text-sm text-white/50">
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Cores e identidade do partido</li>
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Indicadores de crescimento e penetração</li>
-                <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Pronto para apresentar e compartilhar</li>
-              </ul>
+              <h2 className={h2}>Veja com a sua campanha</h2>
+              <p className="mt-4 text-lg text-white/75">Chame para uma demonstração ou para tirar dúvidas.</p>
             </div>
-            <div>
-              <div className="p-4 md:p-6 rounded-2xl bg-white rounded-lg shadow-xl max-w-sm mx-auto">
-                <div className="flex items-center justify-between mb-3">
-                  <div>
-                    <div className="h-1.5 w-16 rounded-full mb-2" style={{ background: "#CC2936" }} />
-                    <p className="text-gray-800 font-bold text-sm">RELATÓRIO EXECUTIVO</p>
-                  </div>
-                  <span className="text-[10px] text-gray-300">Preview</span>
-                </div>
-                <p className="text-gray-400 text-xs mb-3">PT • Carlos Mendes • 12 eleitores</p>
-                <div className="grid grid-cols-3 gap-2 mb-3">
-                  {["12", "7", "3"].map((val, i) => (
-                    <div key={i} className="p-1.5 rounded bg-gray-50 text-center">
-                      <p className="text-gray-800 font-bold text-xs">{val}</p>
-                      <p className="text-gray-400 text-[9px]">{["Total", "Fortes", "Médios"][i]}</p>
-                    </div>
-                  ))}
-                </div>
-                <div className="space-y-1">
-                  <p className="text-gray-500 text-[10px] font-medium">Penetração por cidade</p>
-                  {["Recife — 5 (42%)", "Olinda — 3 (25%)", "Jaboatão — 2 (17%)"].map((item, i) => (
-                    <div key={i} className="flex items-center gap-2 text-[10px] text-gray-600">
-                      <div className="w-1 h-1 rounded-full bg-gray-300" />
-                      {item}
-                    </div>
-                  ))}
-                </div>
-              </div>
+            <div className="grid gap-3">
+              <a href={WHATS} target="_blank" rel="noopener noreferrer" className="h-16 px-6 rounded-2xl bg-emerald-600 text-lg font-semibold flex items-center gap-3 hover:bg-emerald-700"><MessageCircle size={22} aria-hidden /> Conversar no WhatsApp</a>
+              <a href={`mailto:${EMAIL}`} className="h-16 px-6 rounded-2xl border border-white/20 text-lg flex items-center gap-3 hover:bg-white/5"><Mail size={22} aria-hidden /> {EMAIL}</a>
             </div>
           </div>
+        </section>
+      </main>
 
-          {/* 4. Dashboards por Role */}
-          <div className="text-center mb-12">
-            <h3 className="text-2xl font-bold text-white mb-2">Experiência por Perfil</h3>
-            <p className="text-white/50 text-sm">Cada papel enxerga exatamente o que precisa — nem mais, nem menos.</p>
-          </div>
-
-          {/* Liderança Política */}
-          <div className="flex items-center gap-3 mb-6">
-            <div className="h-px flex-1 bg-white/[0.06]" />
-            <span className="text-xs text-white/30 font-medium tracking-wider uppercase">Liderança Política</span>
-            <div className="h-px flex-1 bg-white/[0.06]" />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-12">
-            {[
-              { icon: "🎤", nome: "Deputado", cor: "from-amber-500 to-amber-700", items: ["Crescimento", "Coalizão", "Relatórios"], badge: "Estratégico" },
-              { icon: "🏙️", nome: "Prefeito", cor: "from-emerald-500 to-emerald-700", items: ["Gestão Territorial", "Bairros", "Expansão Local"], badge: "Executivo" },
-              { icon: "🎯", nome: "Vereador", cor: "from-amber-600 to-amber-800", items: ["Base Regional", "Comunidade", "Penetração Local"], badge: "Regional" },
-            ].map((role, i) => (
-              <div key={i} className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.06] text-center hover:border-white/[0.12] transition-all group">
-                <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${role.cor} flex items-center justify-center text-xl mx-auto mb-3`}>
-                  {role.icon}
-                </div>
-                <p className="text-white font-semibold mb-1">{role.nome}</p>
-                <span className="inline-block text-[10px] px-1.5 py-0.5 rounded-full bg-white/5 text-white/40 border border-white/[0.06] mb-3">{role.badge}</span>
-                <div className="space-y-1">
-                  {role.items.map((item, j) => (
-                    <p key={j} className="text-white/40 text-xs">{item}</p>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Operação e Gestão */}
-          <div className="flex items-center gap-3 mb-6">
-            <div className="h-px flex-1 bg-white/[0.06]" />
-            <span className="text-xs text-white/30 font-medium tracking-wider uppercase">Operação e Gestão</span>
-            <div className="h-px flex-1 bg-white/[0.06]" />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[
-              { icon: "🏛️", nome: "Assessor", cor: "from-purple-500 to-purple-700", items: ["Equipe", "Metas", "Aprovações"], badge: "Gestão" },
-              { icon: "🎯", nome: "Coordenador", cor: "from-blue-500 to-blue-700", items: ["Supervisão", "Produtividade", "Time"], badge: "Supervisão" },
-              { icon: "⚡", nome: "Militante", cor: "from-emerald-500 to-emerald-700", items: ["Cadastro", "Meta", "Campo"], badge: "Operação" },
-            ].map((role, i) => (
-              <div key={i} className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.06] text-center hover:border-white/[0.12] transition-all group">
-                <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${role.cor} flex items-center justify-center text-xl mx-auto mb-3`}>
-                  {role.icon}
-                </div>
-                <p className="text-white font-semibold mb-1">{role.nome}</p>
-                <span className="inline-block text-[10px] px-1.5 py-0.5 rounded-full bg-white/5 text-white/40 border border-white/[0.06] mb-3">{role.badge}</span>
-                <div className="space-y-1">
-                  {role.items.map((item, j) => (
-                    <p key={j} className="text-white/40 text-xs">{item}</p>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="text-center text-[10px] text-white/20 mt-6">Dados simulados da plataforma real • Eleitores 2026</p>
-        </div>
-      </section>
-
-      {/* COMO FUNCIONA */}
-      <section id="como-funciona" className="py-20 md:py-28 px-4 md:px-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">Como Funciona</h2>
-            <p className="text-white/50 max-w-xl mx-auto">Da criação do gabinete à inteligência estratégica — em quatro passos simples.</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {passos.map((passo, i) => (
-              <div key={i} className="p-6 rounded-2xl bg-white/[0.03] border border-white/[0.06] hover:border-white/[0.12] transition-all group">
-                <span className="text-3xl font-bold text-rose-500/30 group-hover:text-rose-400/60 transition-colors">{passo.num}</span>
-                <h3 className="text-white font-semibold text-lg mt-3 mb-2">{passo.titulo}</h3>
-                <p className="text-white/40 text-sm leading-relaxed">{passo.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* DIFERENCIAIS */}
-      <section id="diferenciais" className="py-20 md:py-28 px-4 md:px-8 bg-white/[0.01] border-y border-white/[0.04]">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">Diferenciais da Plataforma</h2>
-            <p className="text-white/50 max-w-xl mx-auto">Funcionalidades projetadas para cada nível da hierarquia política.</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {diferenciais.map((d, i) => {
-              const Icon = d.icon;
-              return (
-                <div key={i} className="p-6 rounded-2xl bg-white/[0.03] border border-white/[0.06] hover:border-rose-500/20 hover:bg-rose-500/[0.02] transition-all group">
-                  <div className="w-10 h-10 rounded-xl bg-rose-500/10 flex items-center justify-center mb-4 group-hover:bg-rose-500/20 transition-colors">
-                    <Icon size={20} className="text-rose-400" />
-                  </div>
-                  <h3 className="text-white font-semibold text-lg mb-2">{d.titulo}</h3>
-                  <p className="text-white/40 text-sm leading-relaxed">{d.desc}</p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* DASHBOARDS POR ROLE */}
-      <section className="py-20 md:py-28 px-4 md:px-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">Experiência por Perfil</h2>
-            <p className="text-white/50 max-w-xl mx-auto">Cada usuário enxerga exatamente o que precisa para sua função — nem mais, nem menos.</p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {roles.map((role, i) => (
-              <div key={i} className="p-6 rounded-2xl bg-white/[0.03] border border-white/[0.06] hover:border-white/[0.12] transition-all group">
-                <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${role.cor} flex items-center justify-center text-xl mb-4`}>
-                  {role.icon}
-                </div>
-                <div className="flex items-center gap-2 mb-3">
-                  <h3 className="text-white font-semibold text-lg">{role.papel}</h3>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/5 text-white/40 border border-white/[0.06]">{role.destaque}</span>
-                </div>
-                <ul className="space-y-2">
-                  {role.items.map((item, j) => (
-                    <li key={j} className="flex items-start gap-2 text-sm text-white/50">
-                      <Check size={14} className="text-emerald-400 mt-0.5 shrink-0" />
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* PANORAMA DA COALIZÃO */}
-      <section id="coalizao" className="py-20 md:py-28 px-4 md:px-8 bg-white/[0.01] border-y border-white/[0.04]">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-            <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-medium mb-6">
-                <Map size={12} /> Visão Estratégica
-              </div>
-              <h2 className="text-3xl md:text-4xl font-bold text-white mb-6">Panorama da Coalizão</h2>
-              <p className="text-white/50 text-lg leading-relaxed mb-6">
-                Deputados e assessores principais acompanham o crescimento de todos os gabinetes aliados em uma visão consolidada — sem acessar dados operacionais.
-              </p>
-              <ul className="space-y-3">
-                {["Crescimento agregado dos aliados", "Ranking de produtividade por gabinete", "Métricas estratégicas sem acesso operacional", "Inteligência territorial da coalizão"].map((item, i) => (
-                  <li key={i} className="flex items-center gap-3 text-sm text-white/60">
-                    <div className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="p-6 md:p-8 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-              <div className="flex items-center gap-2 mb-6">
-                <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center text-xs">🌐</div>
-                <span className="text-white font-semibold text-sm">Panorama da Coalizão</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3 mb-6">
-                {["Aliados", "Eleitores", "Média", "Hoje"].map((label, i) => (
-                  <div key={i} className="p-3 rounded-xl bg-white/[0.02] text-center">
-                    <p className="text-lg font-bold text-white">{["3", "37", "12.3", "+5"][i]}</p>
-                    <p className="text-xs text-white/40">{label}</p>
-                  </div>
-                ))}
-              </div>
-              <div className="space-y-2">
-                {[
-                  { nome: "João Santos", cargo: "Prefeito", eleitores: "15", status: "🟢" },
-                  { nome: "Marcos Silva", cargo: "Dep. Estadual", eleitores: "10", status: "🟢" },
-                  { nome: "Lucas Oliveira", cargo: "Vereador", eleitores: "12", status: "🟡" },
-                ].map((item, i) => (
-                  <div key={i} className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.02] text-sm">
-                    <div className="flex items-center gap-2">
-                      <span>{item.status}</span>
-                      <div>
-                        <p className="text-white/80 font-medium">{item.nome}</p>
-                        <p className="text-white/30 text-xs">{item.cargo}</p>
-                      </div>
-                    </div>
-                    <span className="text-white/60 text-xs">{item.eleitores} eleitores</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* RELATÓRIOS EXECUTIVOS */}
-      <section id="relatorios" className="py-20 md:py-28 px-4 md:px-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-            <div className="order-2 lg:order-1">
-              <div className="p-6 md:p-8 rounded-2xl bg-white rounded-lg shadow-xl max-w-md mx-auto">
-                <div className="h-2 w-full rounded-full mb-4" style={{ background: "linear-gradient(90deg, #CC2936, #8B1A24)" }} />
-                <p className="text-gray-800 font-bold text-lg mb-1">RELATÓRIO EXECUTIVO</p>
-                <p className="text-gray-400 text-xs mb-4">PT • Carlos Mendes</p>
-                <div className="grid grid-cols-3 gap-2 mb-4">
-                  {["Total", "Fortes", "Médios"].map((label, i) => (
-                    <div key={i} className="p-2 rounded bg-gray-50 text-center">
-                      <p className="text-gray-800 font-bold text-sm">{["12", "7", "3"][i]}</p>
-                      <p className="text-gray-400 text-[10px]">{label}</p>
-                    </div>
-                  ))}
-                </div>
-                <div className="space-y-1.5">
-                  {["Recife — 5 eleitores (42%)", "Olinda — 3 eleitores (25%)", "Jaboatão — 2 eleitores (17%)"].map((item, i) => (
-                    <div key={i} className="flex items-center gap-2 text-xs text-gray-600">
-                      <div className="w-1.5 h-1.5 rounded-full bg-gray-300" />
-                      {item}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="order-1 lg:order-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium mb-6">
-                <FileSpreadsheet size={12} /> PDF Premium
-              </div>
-              <h2 className="text-3xl md:text-4xl font-bold text-white mb-6">Relatórios Executivos</h2>
-              <p className="text-white/50 text-lg leading-relaxed mb-6">
-                PDF de 1 página com a identidade visual do partido, indicadores estratégicos, penetração por cidade e ranking de militantes. Pronto para apresentar.
-              </p>
-              <ul className="space-y-3">
-                {["Identidade visual do partido", "Indicadores de crescimento", "Penetração territorial", "Top militantes"].map((item, i) => (
-                  <li key={i} className="flex items-center gap-3 text-sm text-white/60">
-                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* MOBILE */}
-      <section className="py-20 md:py-28 px-4 md:px-8 bg-white/[0.01] border-y border-white/[0.04]">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium mb-6">
-              <Smartphone size={12} /> Mobile
-            </div>
-            <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">Operação em Campo</h2>
-            <p className="text-white/50 max-w-xl mx-auto">Militantes e coordenadores cadastram e acompanham tudo pelo celular.</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
-            {[
-              { icon: Users, titulo: "Cadastro Rápido", desc: "Formulário otimizado com CEP automático e busca de candidatos" },
-              { icon: Target, titulo: "Meta em Tempo Real", desc: "Progresso da meta pessoal visível a cada cadastro realizado" },
-              { icon: Eye, titulo: "Supervisão Mobile", desc: "Coordenadores acompanham a equipe de qualquer lugar" },
-            ].map((item, i) => {
-              const Icon = item.icon;
-              return (
-                <div key={i} className="p-6 rounded-2xl bg-white/[0.03] border border-white/[0.06] text-center hover:border-emerald-500/20 transition-all">
-                  <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center mx-auto mb-4">
-                    <Icon size={22} className="text-emerald-400" />
-                  </div>
-                  <h3 className="text-white font-semibold text-lg mb-2">{item.titulo}</h3>
-                  <p className="text-white/40 text-sm">{item.desc}</p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* SUPORTE */}
-      <section id="suporte" className="py-20 md:py-28 px-4 md:px-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="max-w-2xl mx-auto text-center">
-            <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center mx-auto mb-6">
-              <MessageSquare size={24} className="text-rose-400" />
-            </div>
-            <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">Fale Conosco</h2>
-            <p className="text-white/50 mb-8 max-w-md mx-auto">
-              Solicite uma demonstração personalizada para sua equipe ou tire dúvidas sobre a plataforma.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <a href="mailto:wnetgus@gmail.com" className="flex items-center gap-2 px-5 py-3 bg-white/5 text-white rounded-xl border border-white/10 hover:bg-white/10 transition-all text-sm">
-                <Mail size={16} /> wnetgus@gmail.com
-              </a>
-              <a href="https://wa.me/5587996666667" target="_blank" className="flex items-center gap-2 px-5 py-3 bg-emerald-500/20 text-emerald-400 rounded-xl border border-emerald-500/30 hover:bg-emerald-500/30 transition-all text-sm font-medium">
-                <MessageSquare size={16} /> WhatsApp
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* CTA FINAL */}
-      <section className="py-20 md:py-28 px-4 md:px-8 bg-gradient-to-b from-transparent to-rose-500/5 border-t border-white/[0.04]">
-        <div className="max-w-3xl mx-auto text-center">
-          <h2 className="text-3xl md:text-5xl font-bold text-white mb-6 leading-tight">
-            Transforme sua operação política em uma<br />
-            <span className="bg-gradient-to-r from-rose-400 to-rose-600 bg-clip-text text-transparent">central estratégica inteligente</span>
-          </h2>
-          <p className="text-white/50 text-lg mb-10 max-w-lg mx-auto">
-            Coalizão, métricas, equipe e relatórios em um só lugar.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <a href="#suporte" className="px-6 py-3 bg-rose-500/20 text-rose-400 rounded-xl border border-rose-500/30 hover:bg-rose-500/30 transition-all font-medium flex items-center gap-2">
-              Solicitar Demonstração <ChevronRight size={16} />
-            </a>
-            <Link href="/login" className="px-6 py-3 bg-white/5 text-white rounded-xl border border-white/10 hover:bg-white/10 transition-all flex items-center gap-2">
-              Entrar na Plataforma
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* RODAPÉ */}
-      <footer className="border-t border-white/[0.06] py-12 px-4 md:px-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-rose-500 to-rose-700 flex items-center justify-center">
-                <Shield size={14} className="text-white" />
-              </div>
-              <span className="text-white font-bold">Eleitores 2026</span>
-            </div>
-            <div className="flex items-center gap-6 text-sm text-white/30">
-              <Link href="/login" className="hover:text-white/60 transition-colors">Entrar</Link>
-              <a href="#suporte" className="hover:text-white/60 transition-colors">Suporte</a>
-              <span>Termos</span>
-              <span>Privacidade</span>
-            </div>
-            <p className="text-xs text-white/20">© 2026 Eleitores 2026. Plataforma de Gestão Política.</p>
+      <footer className="border-t border-white/10 py-8">
+        <div className={`${area} flex flex-col md:flex-row md:items-center justify-between gap-5`}>
+          <Marca />
+          <div className="flex items-center gap-6 text-[15px] text-white/70">
+            <Link href="/login" className="py-2 hover:text-white">Entrar</Link>
+            <Link href="/privacidade" className="py-2 hover:text-white">Privacidade</Link>
           </div>
         </div>
       </footer>
